@@ -19,6 +19,7 @@ import (
 // The frozen substrate currently permits a late Graphable to recreate a deleted
 // entity. Keep the stronger consumer assertion red until that contract is admitted
 // upstream; do not hide it behind a consumer tombstone or a skipped test.
+// spec: migration-qualification / Reclamation preserves explicit revision and ambiguity policy
 func TestReclaimedBoidRejectsDelayedPreCullSnapshot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

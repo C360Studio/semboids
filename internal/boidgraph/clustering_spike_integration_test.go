@@ -133,6 +133,7 @@ func publishTwoClusters(t *testing.T, ctx context.Context, tc *natsclient.TestCl
 // TestLPADistinguishesDisjointFlocks is the spike-1.2 assertion: two
 // fully-connected 4-boid clusters with no cross edges must land in
 // different communities.
+// spec: flock-communities / Community detection runs on the live boid graph
 func TestLPADistinguishesDisjointFlocks(t *testing.T) {
 	// semstreams#461 (fixed in beta.136): virtual sibling/system-peer edges
 	// must be disabled via entity_id_edges for explicit-topology detection —

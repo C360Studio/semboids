@@ -1,5 +1,19 @@
 # Proposal: migrate-semstreams-shared-pin
 
+Approved-by:
+
+## Decisions you are making by approving
+
+Approving accepts the recommended option of each decision unless you name another. These restate the ruling on #17.
+
+- When this merges, the main branch moves to the frozen SemStreams revision that SemEngine was cut from, and its
+  results become the baseline that every later SemEngine comparison is measured against.
+- When a boid is culled, a late snapshot can still bring it back. This merges with that known defect, and the fix is
+  designed separately as a fence the application owns.
+- When the application cold-starts at full snapshot rate, it can fail before the graph is ready. This merges without
+  a fix, and the cold start is measured again on SemEngine.
+- When everyday checks run, the deliberately failing reclaim test stays out of them and is kept as recorded evidence.
+
 ## Why
 
 SemBoids must establish its own correctness and load baseline on SemEngine SETUP 03A's exact SemStreams

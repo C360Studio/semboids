@@ -14,6 +14,7 @@ import (
 	"github.com/c360studio/semstreams/service"
 )
 
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestGraphViewsCancellationJoinsPendingOpens(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	entered := make(chan struct{}, 2)
@@ -35,6 +36,7 @@ func TestGraphViewsCancellationJoinsPendingOpens(t *testing.T) {
 	}
 }
 
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestGraphViewsStopDeadlineDoesNotClaimJoin(t *testing.T) {
 	entered := make(chan struct{}, 2)
 	release := make(chan struct{})
@@ -58,6 +60,7 @@ func TestGraphViewsStopDeadlineDoesNotClaimJoin(t *testing.T) {
 	}
 }
 
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestGraphViewsNilStopDoesNotCancel(t *testing.T) {
 	entered := make(chan struct{}, 2)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -106,6 +109,7 @@ func (s watcherSource) WatchAll(context.Context, ...jetstream.WatchOpt) (jetstre
 	return s.watcher, nil
 }
 
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestGraphViewsStopBoundsNativeWatcherJoin(t *testing.T) {
 	watcher := &blockedWatcher{updates: make(chan jetstream.KeyValueEntry), stopping: make(chan struct{}), release: make(chan struct{})}
 	opened := make(chan struct{})
@@ -134,6 +138,7 @@ func TestGraphViewsStopBoundsNativeWatcherJoin(t *testing.T) {
 	}
 }
 
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestServiceStopCancelsBaseEvenWhenViewsCannotJoin(t *testing.T) {
 	svc, err := New(nil, &service.Dependencies{})
 	if err != nil {

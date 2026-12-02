@@ -13,6 +13,7 @@ import (
 	"github.com/c360studio/semstreams/types"
 )
 
+// spec: migration-qualification / Rules and browser delivery remain live
 func TestFactoryBindsControlsAfterServiceConstruction(t *testing.T) {
 	controls := &api.Controls{}
 	registry := component.NewRegistry()

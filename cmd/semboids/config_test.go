@@ -5,6 +5,7 @@ import (
 	"testing"
 )
 
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestAuthoredConfigUsesDeclaredAuthority(t *testing.T) {
 	cfg, err := loadConfig("../../configs/flock.json")
 	if err != nil {
@@ -17,6 +18,8 @@ func TestAuthoredConfigUsesDeclaredAuthority(t *testing.T) {
 		t.Fatalf("authority=%+v", cfg.Platform)
 	}
 }
+
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestExtractPlatformUsesEffectiveIdentity(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Platform.Org = "c360"

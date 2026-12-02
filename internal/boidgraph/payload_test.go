@@ -105,6 +105,7 @@ func TestBoidPayloadSchemaAndRegistry(t *testing.T) {
 	}
 }
 
+// spec: migration-qualification / Snapshots preserve lifecycle facts and current neighbor relationships
 func TestRegisteredPayloadRoundTripAndFloor(t *testing.T) {
 	for _, location := range []*time.Location{time.UTC, time.Local, time.FixedZone("fixture", -7*60*60)} {
 		t.Run(location.String(), func(t *testing.T) {

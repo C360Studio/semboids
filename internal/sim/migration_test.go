@@ -9,6 +9,7 @@ import (
 
 // A stopped component is one-shot. Process restart constructs a fresh component
 // so old snapshot publishers and lifecycle drains cannot share its mutable state.
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestComponentStoppedInstanceCannotRestart(t *testing.T) {
 	comp, frames := newTestComponent(t, 5, 200)
 	if err := comp.Initialize(); err != nil {
@@ -35,6 +36,7 @@ func TestComponentStoppedInstanceCannotRestart(t *testing.T) {
 
 // A blocked owner cannot be reported stopped merely because the caller's budget
 // expired. A later join waits for the original work, never starts another loop.
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestComponentStopReportsIncompleteJoin(t *testing.T) {
 	comp, _ := newTestComponent(t, 5, 200)
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -62,6 +64,7 @@ func TestComponentStopReportsIncompleteJoin(t *testing.T) {
 	}
 }
 
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestComponentRejectsNilContexts(t *testing.T) {
 	comp, _ := newTestComponent(t, 5, 200)
 	if err := comp.Start(nil); err == nil {

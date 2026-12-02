@@ -18,6 +18,7 @@ type lifecycleProbe struct {
 func (p lifecycleProbe) StartAll(ctx context.Context) error { return p.start(ctx) }
 func (p lifecycleProbe) StopAll(ctx context.Context) error  { return p.stop(ctx) }
 
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestControlledStopKeepsStartContextLive(t *testing.T) {
 	shutdown := make(chan struct{})
 	var live context.Context
@@ -46,6 +47,8 @@ func TestControlledStopKeepsStartContextLive(t *testing.T) {
 		t.Error("lifetime context not canceled after Stop")
 	}
 }
+
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestFailedStartStopsWithFreshContext(t *testing.T) {
 	failure := errors.New("partial startup")
 	stopped := false
@@ -66,6 +69,8 @@ func TestFailedStartStopsWithFreshContext(t *testing.T) {
 		t.Error("partially started services not stopped")
 	}
 }
+
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestAbortStartContextUsesFreshStopContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var live context.Context
@@ -100,6 +105,7 @@ func (w *readyWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestSignalDuringStartupAbortsAndJoinsBeforeCleanup(t *testing.T) {
 	shutdown := make(chan struct{})
 	entered := make(chan struct{})

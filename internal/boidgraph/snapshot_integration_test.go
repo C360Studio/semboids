@@ -27,6 +27,7 @@ import (
 // subsequent snapshots update in place (version advances, no triple
 // accumulation), and frames keep flowing at tick rate while the graph
 // pipeline works — the ADR-001 isolation, observed end to end.
+// spec: graph-snapshots / Neighbor sets replace on each snapshot
 func TestSnapshotsLandAndReplace(t *testing.T) {
 	tc := natsclient.NewTestClient(t,
 		natsclient.WithE2EDefaults(),

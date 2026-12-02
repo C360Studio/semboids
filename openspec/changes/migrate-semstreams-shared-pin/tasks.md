@@ -17,7 +17,7 @@
 - [x] 2.3 Go developer: adapt host/config/registrations/control seams, preserving live rule activation.
 - [x] 2.4 Go developer: prove seeded physics and bounded sequential batch publication unchanged.
 - [x] 2.5 Go developer: prove snapshot/lifecycle coexistence, neighbor replacement and empty clearing.
-- [ ] 2.6 Go developer: prove seed/spawn/cull, explicit reclaim retries, no stale relationships/resurrection.
+- [x] 2.6 Go developer: prove seed/spawn/cull, explicit reclaim retries, no stale relationships/resurrection. Closed here by the owner's ruling on #17 (2026-11-22), not by proof: the no-resurrection part is unproven and moves to #23.
 - [x] 2.7 Go developer: prove graph-index/clustering and WebSocket/SSE payload continuity.
 - [x] 2.8 Go reviewer: independent correctness, concurrency, context, API and TDD review with formal disposition.
 - [x] 2.9 Svelte reviewer: verify flock and graph panes, live controls, reconnect and error presentation.
@@ -41,6 +41,10 @@
 - [x] 4.5 Program manager: preserve the open proposal while qualification remains on HOLD; do not archive it.
 
 ## Qualification holds
+
+Carried, per the owner's ruling on #17 (2026-11-22): this change is archived with both holds open. Hold 1 (task 2.6,
+C360Studio/semstreams#1444) is carried by #23; hold 2 (task 3.3, C360Studio/semstreams#1447) is measured on SemEngine in
+#30 (it was #28, folded by #35). The ruling supersedes task 4.5's "do not archive".
 
 - Task 2.6 remains incomplete: delayed snapshots recreate reclaimed boids on both pins (revision 1 → 3).
   The explicit failing `integration,qualification` test and logs remain; upstream #1444 tracks the missing barrier.

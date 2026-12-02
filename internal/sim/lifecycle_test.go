@@ -238,6 +238,7 @@ func TestDeleteEntityFencedPairing(t *testing.T) {
 // TestDeleteEntityRetryClassification pins design D3: revision conflicts
 // re-read and retry (bounded), a missing entity is already-reclaimed, and an
 // ambiguous outcome is never blind-retried.
+// spec: migration-qualification / Reclamation preserves explicit revision and ambiguity policy
 func TestDeleteEntityRetryClassification(t *testing.T) {
 	cases := []struct {
 		name         string

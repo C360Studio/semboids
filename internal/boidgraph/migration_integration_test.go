@@ -120,6 +120,7 @@ func lifecycleFacts(facts map[string][]any) map[string][]any {
 
 // Independent writers share one entity. A snapshot and neighbor-group clear
 // must preserve lifecycle phase, including a terminal phase, and replace edges.
+// spec: migration-qualification / Snapshots preserve lifecycle facts and current neighbor relationships
 func TestSnapshotsPreserveLifecycleFactsAndRetractDeletedNeighbors(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

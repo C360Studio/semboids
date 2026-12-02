@@ -20,6 +20,7 @@ import (
 // TestZonesLandInEntityStates runs the real graph-ingest component against a
 // NATS testcontainer and asserts ingested zones appear in ENTITY_STATES with
 // their triples — the host never touches the bucket directly.
+// spec: zone-model / Zones are ingested as graph entities at startup
 func TestZonesLandInEntityStates(t *testing.T) {
 	tc := natsclient.NewTestClient(t, natsclient.WithStreams(natsclient.TestStreamConfig{
 		Name:     "ENTITY",

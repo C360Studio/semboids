@@ -60,6 +60,7 @@ func decodeFrame(t *testing.T, data []byte) (tick uint64, boids [][]float64) {
 	return f.Tick, f.Boids
 }
 
+// spec: flock-egress / One aggregated frame per tick
 func TestComponentPublishesOneFramePerTick(t *testing.T) {
 	comp, frames := newTestComponent(t, 20, 200) // fast ticks keep the test quick
 	ctx, cancel := context.WithCancel(context.Background())
@@ -91,6 +92,7 @@ func TestComponentPublishesOneFramePerTick(t *testing.T) {
 	}
 }
 
+// spec: flock-egress / Sim runs as a SemStreams Input component
 func TestComponentStopsCleanlyOnContextCancel(t *testing.T) {
 	comp, frames := newTestComponent(t, 10, 200)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -132,6 +134,7 @@ func TestComponentStopsCleanlyOnContextCancel(t *testing.T) {
 	}
 }
 
+// spec: flock-egress / Sim runs as a SemStreams Input component
 func TestComponentStopIsIdempotent(t *testing.T) {
 	comp, _ := newTestComponent(t, 5, 200)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -151,6 +154,7 @@ func TestComponentStopIsIdempotent(t *testing.T) {
 	}
 }
 
+// spec: flock-egress / Sim runs as a SemStreams Input component
 func TestComponentRejectsDoubleStart(t *testing.T) {
 	comp, _ := newTestComponent(t, 5, 200)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -169,6 +173,7 @@ func TestComponentRejectsDoubleStart(t *testing.T) {
 	}
 }
 
+// spec: flock-egress / Zone transition events publish at event rate
 func TestComponentPublishesTransitionEvents(t *testing.T) {
 	// A zone covering the whole world: every boid "enters" on tick one,
 	// then steady state produces no further events.
@@ -250,6 +255,7 @@ func TestComponentRejectsInvalidZones(t *testing.T) {
 	}
 }
 
+// spec: flock-egress / Sim runs as a SemStreams Input component
 func TestComponentDefaults(t *testing.T) {
 	disc, err := NewComponent(json.RawMessage(`{}`), component.Dependencies{})
 	if err != nil {

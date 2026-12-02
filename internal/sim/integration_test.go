@@ -17,6 +17,7 @@ import (
 // with a live NATS client, a core-NATS subscriber on boids.frames, and the
 // spec scenario "Frame cadence matches tick rate" (approximately, to stay
 // robust on loaded CI runners).
+// spec: flock-egress / One aggregated frame per tick
 func TestFramesFlowThroughNATS(t *testing.T) {
 	tc := natsclient.NewTestClient(t)
 

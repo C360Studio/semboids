@@ -70,6 +70,7 @@ func waitForCount(t *testing.T, reg *metric.MetricsRegistry, want uint64, timeou
 // backlog), the flood window's mean e2e latency rises above the baseline
 // window's — upper quantiles tracking the backlog (spec: "Latency reflects
 // backlog", D4).
+// spec: ingest-telemetry / End-to-end ingest latency is measured
 func TestE2ELatencyProbeTracksBacklog(t *testing.T) {
 	tc := natsclient.NewTestClient(t,
 		natsclient.WithE2EDefaults(),

@@ -33,6 +33,7 @@ func (f *fakeSink) last() boidgraph.Snapshot {
 	return f.snaps[len(f.snaps)-1]
 }
 
+// spec: graph-snapshots / Snapshots derive on the tick loop at a tunable cadence
 func TestSnapshotCadenceFollowsDial(t *testing.T) {
 	comp, frames := newTestComponent(t, 10, 200) // 200Hz physics
 	sink := &fakeSink{}
