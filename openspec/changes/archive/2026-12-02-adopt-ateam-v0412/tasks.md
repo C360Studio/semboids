@@ -15,4 +15,4 @@
 ## 4. Verification and dogfood
 
 - [x] 4.1 `task verify` passes (Go, UI, Governance lanes).
-- [ ] 4.2 This pull request merges with a review record written by a different agent than the implementer.
+- [x] 4.2 This pull request merges with a review record written by a different agent than the implementer.
