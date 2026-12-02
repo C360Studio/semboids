@@ -21,6 +21,7 @@ import (
 
 // TestGraphStreamOverKV drives the SSE endpoint against real KV buckets:
 // initial sync, live updates, and community assignments arriving late.
+// spec: flock-communities / Communities stream to the browser
 func TestGraphStreamOverKV(t *testing.T) {
 	tc := natsclient.NewTestClient(t, natsclient.WithE2EDefaults())
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -63,7 +64,7 @@ func TestGraphStreamOverKV(t *testing.T) {
 	if err := s.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	defer func() { _ = s.Stop(5 * time.Second) }()
+	defer func() { _ = s.Stop(testStopContext(t)) }()
 
 	// Explicit synchronization rather than a sleep: wait for the supervisor to
 	// attach the view, then for its initial replay to complete, so the initial

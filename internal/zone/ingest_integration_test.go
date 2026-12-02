@@ -20,6 +20,7 @@ import (
 // TestZonesLandInEntityStates runs the real graph-ingest component against a
 // NATS testcontainer and asserts ingested zones appear in ENTITY_STATES with
 // their triples — the host never touches the bucket directly.
+// spec: zone-model / Zones are ingested as graph entities at startup
 func TestZonesLandInEntityStates(t *testing.T) {
 	tc := natsclient.NewTestClient(t, natsclient.WithStreams(natsclient.TestStreamConfig{
 		Name:     "ENTITY",
@@ -49,7 +50,7 @@ func TestZonesLandInEntityStates(t *testing.T) {
 		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},
 		PayloadRegistry: payloadReg,
 	}
-	inst, err := registry.CreateComponent("graph-ingest-test", types.ComponentConfig{
+	inst, err := createTestComponent(registry, "graph-ingest-test", types.ComponentConfig{
 		Type:    types.ComponentTypeProcessor,
 		Name:    "graph-ingest",
 		Enabled: true,
@@ -78,7 +79,7 @@ func TestZonesLandInEntityStates(t *testing.T) {
 	if err := lc.Start(ctx); err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	defer func() { _ = lc.Stop(5 * time.Second) }()
+	defer func() { _ = lc.Stop(testStopContext(t)) }()
 
 	// Ingest the zones through the real pipeline.
 	zones := validZones()

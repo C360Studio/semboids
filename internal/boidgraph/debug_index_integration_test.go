@@ -4,6 +4,7 @@ package boidgraph_test
 
 import (
 	"context"
+	"github.com/c360studio/semboids/internal/boidgraph"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 
 // TestDebugDumpOutgoingIndex is a diagnostic (not a spec assertion): publish
 // the two disjoint clusters and dump what graph-index actually writes.
+// spec: graph-snapshots / Neighbor sets replace on each snapshot
 func TestDebugDumpOutgoingIndex(t *testing.T) {
 	tc := natsclient.NewTestClient(t,
 		natsclient.WithE2EDefaults(),
@@ -30,6 +32,9 @@ func TestDebugDumpOutgoingIndex(t *testing.T) {
 
 	payloadReg := payloadregistry.New()
 	_ = payloadbuiltins.Register(payloadReg)
+	if err := boidgraph.RegisterPayloads(payloadReg); err != nil {
+		t.Fatal(err)
+	}
 	registry := component.NewRegistry()
 	_ = graphingest.Register(registry)
 	_ = graphindex.Register(registry)

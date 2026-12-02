@@ -46,7 +46,7 @@ func startComponent(
 	if err != nil {
 		t.Fatalf("marshal %s config: %v", instance, err)
 	}
-	inst, err := registry.CreateComponent(instance, types.ComponentConfig{
+	inst, err := createTestComponent(registry, instance, types.ComponentConfig{
 		Type: types.ComponentTypeProcessor, Name: factory, Enabled: true, Config: raw,
 	}, deps)
 	if err != nil {
@@ -62,7 +62,7 @@ func startComponent(
 	if err := lc.Start(ctx); err != nil {
 		t.Fatalf("start %s: %v", instance, err)
 	}
-	t.Cleanup(func() { _ = lc.Stop(5 * time.Second) })
+	t.Cleanup(func() { _ = lc.Stop(testStopContext(t)) })
 }
 
 // spikeContract declares the fixture's write intent: strict-create boids
@@ -72,7 +72,7 @@ func startComponent(
 func spikeContract() projection.Contract {
 	vocabulary.Register("flock.position.x",
 		vocabulary.WithDescription("Boid x position at snapshot time (spike fixture)"),
-		vocabulary.WithDataType("number"))
+		vocabulary.WithDataType(vocabulary.DataTypeFloat))
 	return projection.Contract{
 		Name:            "spike-boids",
 		EntityPattern:   boidgraph.BoidEntityIDPattern,
@@ -133,6 +133,7 @@ func publishTwoClusters(t *testing.T, ctx context.Context, tc *natsclient.TestCl
 // TestLPADistinguishesDisjointFlocks is the spike-1.2 assertion: two
 // fully-connected 4-boid clusters with no cross edges must land in
 // different communities.
+// spec: flock-communities / Community detection runs on the live boid graph
 func TestLPADistinguishesDisjointFlocks(t *testing.T) {
 	// semstreams#461 (fixed in beta.136): virtual sibling/system-peer edges
 	// must be disabled via entity_id_edges for explicit-topology detection —
@@ -149,6 +150,10 @@ func TestLPADistinguishesDisjointFlocks(t *testing.T) {
 	payloadReg := payloadregistry.New()
 	if err := payloadbuiltins.Register(payloadReg); err != nil {
 		t.Fatalf("register builtins: %v", err)
+	}
+
+	if err := boidgraph.RegisterPayloads(payloadReg); err != nil {
+		t.Fatal(err)
 	}
 
 	registry := component.NewRegistry()

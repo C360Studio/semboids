@@ -60,6 +60,7 @@ func decodeFrame(t *testing.T, data []byte) (tick uint64, boids [][]float64) {
 	return f.Tick, f.Boids
 }
 
+// spec: flock-egress / One aggregated frame per tick
 func TestComponentPublishesOneFramePerTick(t *testing.T) {
 	comp, frames := newTestComponent(t, 20, 200) // fast ticks keep the test quick
 	ctx, cancel := context.WithCancel(context.Background())
@@ -71,7 +72,7 @@ func TestComponentPublishesOneFramePerTick(t *testing.T) {
 	if err := comp.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	defer func() { _ = comp.Stop(time.Second) }()
+	defer func() { _ = comp.Stop(testStopContext(t)) }()
 
 	var prevTick uint64
 	for i := range 3 {
@@ -91,6 +92,7 @@ func TestComponentPublishesOneFramePerTick(t *testing.T) {
 	}
 }
 
+// spec: flock-egress / Sim runs as a SemStreams Input component
 func TestComponentStopsCleanlyOnContextCancel(t *testing.T) {
 	comp, frames := newTestComponent(t, 10, 200)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -111,7 +113,7 @@ func TestComponentStopsCleanlyOnContextCancel(t *testing.T) {
 
 	cancel()
 	// The tick goroutine must exit: Stop waits for it (explicit sync, no sleeps).
-	if err := comp.Stop(2 * time.Second); err != nil {
+	if err := comp.Stop(testStopContext(t)); err != nil {
 		t.Fatalf("Stop after cancel: %v", err)
 	}
 
@@ -132,6 +134,7 @@ func TestComponentStopsCleanlyOnContextCancel(t *testing.T) {
 	}
 }
 
+// spec: flock-egress / Sim runs as a SemStreams Input component
 func TestComponentStopIsIdempotent(t *testing.T) {
 	comp, _ := newTestComponent(t, 5, 200)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -143,14 +146,15 @@ func TestComponentStopIsIdempotent(t *testing.T) {
 	if err := comp.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	if err := comp.Stop(time.Second); err != nil {
+	if err := comp.Stop(testStopContext(t)); err != nil {
 		t.Fatalf("first Stop: %v", err)
 	}
-	if err := comp.Stop(time.Second); err != nil {
+	if err := comp.Stop(testStopContext(t)); err != nil {
 		t.Fatalf("second Stop: %v", err)
 	}
 }
 
+// spec: flock-egress / Sim runs as a SemStreams Input component
 func TestComponentRejectsDoubleStart(t *testing.T) {
 	comp, _ := newTestComponent(t, 5, 200)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -162,13 +166,14 @@ func TestComponentRejectsDoubleStart(t *testing.T) {
 	if err := comp.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	defer func() { _ = comp.Stop(time.Second) }()
+	defer func() { _ = comp.Stop(testStopContext(t)) }()
 
 	if err := comp.Start(ctx); err == nil {
 		t.Fatal("second Start succeeded, want error")
 	}
 }
 
+// spec: flock-egress / Zone transition events publish at event rate
 func TestComponentPublishesTransitionEvents(t *testing.T) {
 	// A zone covering the whole world: every boid "enters" on tick one,
 	// then steady state produces no further events.
@@ -189,7 +194,7 @@ func TestComponentPublishesTransitionEvents(t *testing.T) {
 	if err := comp.Start(ctx); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	defer func() { _ = comp.Stop(time.Second) }()
+	defer func() { _ = comp.Stop(testStopContext(t)) }()
 
 	for i := range 5 {
 		select {
@@ -250,6 +255,7 @@ func TestComponentRejectsInvalidZones(t *testing.T) {
 	}
 }
 
+// spec: flock-egress / Sim runs as a SemStreams Input component
 func TestComponentDefaults(t *testing.T) {
 	disc, err := NewComponent(json.RawMessage(`{}`), component.Dependencies{})
 	if err != nil {
@@ -260,7 +266,7 @@ func TestComponentDefaults(t *testing.T) {
 		t.Fatalf("defaults = %d boids @ %vHz, want 200 @ 30Hz", comp.config.Boids, comp.config.TickHz)
 	}
 	outs := comp.OutputPorts()
-	if len(outs) != 1 {
-		t.Fatalf("output ports = %d, want 1", len(outs))
+	if len(outs) != 3 {
+		t.Fatalf("output ports = %d, want 3", len(outs))
 	}
 }
