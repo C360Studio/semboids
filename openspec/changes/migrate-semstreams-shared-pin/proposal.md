@@ -1,6 +1,6 @@
 # Proposal: migrate-semstreams-shared-pin
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-02) sha256:f37ff358e130
 
 ## Decisions you are making by approving
 
