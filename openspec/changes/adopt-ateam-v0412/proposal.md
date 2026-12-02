@@ -1,6 +1,6 @@
 # Proposal: Upgrade ATeam to v0.4.12 and Turn On Hold-My-Beer
 
-Approved-by:
+Approved-by: Coby Leuschke (2026-12-02) sha256:b3a71a0c96e1
 
 ## Decisions you are making by approving
 

@@ -1,7 +1,6 @@
 ## 1. Approval
 
-- [ ] 1.1 Owner approves this proposal and its design by filling `Approved-by:`.
-  - Hold: OPEN-Q proposal awaits owner approval
+- [x] 1.1 Owner approved this proposal and its design ("Approve as proposed") in Enjoy conversation `Plan semengine alpha.10 and ateam migrations` on 2026-12-02 (#34).
 
 ## 2. Pin and harness
 
