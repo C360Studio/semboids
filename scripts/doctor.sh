@@ -41,7 +41,7 @@ if command -v openspec >/dev/null; then
   ok openspec "${have_openspec:-present}"
 else bad openspec "not found (npm install --global @fission-ai/openspec)"; fi
 
-# ateam: pinned in Taskfile.yml, .agents/ateam.json, and .github/workflows/ci.yml (v0.4.1).
+# ateam: pinned in Taskfile.yml, .agents/ateam.json, and .github/workflows/ci.yml (v0.4.12).
 main_root="$PWD"
 if [ -f "$PWD/.git" ]; then
   read -r gitdir <"$PWD/.git"
@@ -52,7 +52,7 @@ for tools_bin in "$PWD/.tools/bin" "$main_root/.tools/bin"; do
   [ -d "$tools_bin" ] && PATH="$tools_bin:$PATH"
 done
 if command -v ateam >/dev/null; then
-  want_ateam="v0.4.1"
+  want_ateam="v0.4.12"
   have_ateam=$(ateam version 2>&1 | grep -Eo 'v[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)
   if [ "$have_ateam" = "$want_ateam" ]; then ok ateam "$have_ateam"; else bad ateam "${have_ateam:-unknown} != $want_ateam (run 'task tools:ateam')"; fi
 else bad ateam "not found (run 'task tools:ateam')"; fi

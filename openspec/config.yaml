@@ -25,6 +25,8 @@ context: |
 
 rules:
   proposal:
+    - "Open with a '## Decisions you are making by approving' section: first the line 'Approving accepts the recommended option of each decision unless you name another.', then one bullet per decision saying in plain words what triggers it and what changes for the user, with no identifiers or constants."
+    - "Stay under 60 lines; task spec:check warns past the limit, and fails a change with a design.md whose proposal has no decision bullet."
     - Always include a "## Non-goals" section (boundary discipline).
     - State explicitly whether the change touches the physics hot path, and if
       so, confirm it stays off NATS/rules/graph-ingest.
@@ -35,4 +37,4 @@ rules:
   design:
     - Keep design.md to 120 lines (`ateam state spec-check` warns past it).
     - Ground every claim about existing code in a `file:line` read in this run.
-    - For each decision, lay out at least two options with cost, blast radius, what each forecloses, and the adopter seam; mark every question needing an owner ruling.
+    - For each decision, lay out at least two options with cost, blast radius, what each forecloses, and the adopter seam, and mark the recommended option; mark every question needing an owner ruling and name the recommended answer.

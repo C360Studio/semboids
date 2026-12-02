@@ -36,7 +36,7 @@ jobs:
       - name: Install pinned Go tools
         run: |
           go install github.com/go-task/task/v3/cmd/task@v3.51.1
-          GOTOOLCHAIN=auto go install github.com/c360studio/ateam/cmd/ateam@v0.4.1
+          GOTOOLCHAIN=auto go install github.com/c360studio/ateam/cmd/ateam@v0.4.12
 
       - name: Lint
         run: task lint
@@ -123,7 +123,7 @@ jobs:
           GOTOOLCHAIN: auto
         run: |
           go install github.com/go-task/task/v3/cmd/task@v3.51.1
-          go install github.com/c360studio/ateam/cmd/ateam@v0.4.1
+          go install github.com/c360studio/ateam/cmd/ateam@v0.4.12
           npm install --global @fission-ai/openspec@1.7.0
 
       - name: Check ATeam multi-agent parity
