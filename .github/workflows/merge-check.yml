@@ -54,7 +54,7 @@ jobs:
       - name: Install pinned ateam
         env:
           GOTOOLCHAIN: auto
-        run: GOBIN="$RUNNER_TEMP" go install github.com/c360studio/ateam/cmd/ateam@v0.4.1
+        run: GOBIN="$RUNNER_TEMP" go install github.com/c360studio/ateam/cmd/ateam@v0.4.12
 
       - name: Is the pull request awaiting its review record
         id: probe
@@ -64,7 +64,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          out=$("$ATEAM" review gate --awaiting "$PR_NUMBER")
+          # The step's shell is bash -e: a bare out=$(…) that fails would end the
+          # step before the gate's "unavailable" line is printed (ateam #441).
+          out=$("$ATEAM" review gate --awaiting "$PR_NUMBER") || { rc=$?; printf '%s\n' "$out"; exit "$rc"; }
           printf '%s\n' "$out"
           printf '%s\n' "$out" | grep -xE 'awaiting=(true|false)' >> "$GITHUB_OUTPUT"
 
@@ -101,7 +103,7 @@ jobs:
       - name: Install pinned ateam
         env:
           GOTOOLCHAIN: auto
-        run: GOBIN="$RUNNER_TEMP" go install github.com/c360studio/ateam/cmd/ateam@v0.4.1
+        run: GOBIN="$RUNNER_TEMP" go install github.com/c360studio/ateam/cmd/ateam@v0.4.12
 
       # Exit 1 is a rule failure, exit 2 means a forge read was unavailable; the gate's log names which.
       - name: Check the up-to-date rule, the review and its strength, and known flakes

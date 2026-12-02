@@ -12,11 +12,11 @@ import (
 )
 
 // repository-governance › "Merge check is its own required workflow" and "One unconditional repository CI
-// workflow reports one aggregate" (ateam v0.4.1 layout, C360Studio/ateam#250, #255, #262, and #359). Each assertion
+// workflow reports one aggregate" (ateam v0.4.12 layout, C360Studio/ateam#250, #255, #262, and #359). Each assertion
 // below has a sensitivity row that mutates the real workflow text and expects the violation.
 
 const (
-	ateamPin = "v0.4.1"
+	ateamPin = "v0.4.12"
 	// The job guard in ci.yml: push events run, draft pull requests skip.
 	ciDraftGuard = "github.event_name != 'pull_request' || !github.event.pull_request.draft"
 	// merge-check.yml has only pull_request events, so its guard is upstream's shorter form.
@@ -28,7 +28,9 @@ const (
 	// The Governance job's test-to-spec base: the pull request base, else the previous main commit, else
 	// origin/main when a push has no previous commit (an all-zero before).
 	testSpecBase = "${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event.before != '0000000000000000000000000000000000000000' && github.event.before || 'origin/main') }}"
-	probeRun     = `out=$("$ATEAM" review gate --awaiting "$PR_NUMBER")
+	probeRun     = `# The step's shell is bash -e: a bare out=$(…) that fails would end the
+# step before the gate's "unavailable" line is printed (ateam #441).
+out=$("$ATEAM" review gate --awaiting "$PR_NUMBER") || { rc=$?; printf '%s\n' "$out"; exit "$rc"; }
 printf '%s\n' "$out"
 printf '%s\n' "$out" | grep -xE 'awaiting=(true|false)' >> "$GITHUB_OUTPUT"`
 )
