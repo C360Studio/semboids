@@ -53,4 +53,4 @@
 
 ## 7. Close
 
-- [ ] 7.1 After the approving review record, archive this change in a document-only commit.
+- [x] 7.1 After the approving review record (round 2 APPROVE at `375e790`, PR #39 comment 7363560676), archive this change in a document-only commit.
