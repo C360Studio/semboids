@@ -14,8 +14,8 @@ github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op h1:TfLnk/It42eZEg
 github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op/go.mod h1:FQyySiasQQM8735Ddel3MRojmy4dA1IqCeyJ5jmPMbI=
 github.com/beorn7/perks v1.0.1 h1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=
 github.com/beorn7/perks v1.0.1/go.mod h1:G2ZrVWU2WbWT9wwq4/hrbKbnv/1ERSJQ0ibhJ6rlkpw=
-github.com/c360studio/semengine v0.1.0-alpha.10 h1:LIpK9Nrrj0ca4ztzj40ZtYbuipUAE5Om4d0hImfPkFk=
-github.com/c360studio/semengine v0.1.0-alpha.10/go.mod h1:9Lnv/4b0qRaePKhkRk9JtSNjca8mJsn8dBREAV7IG9s=
+github.com/c360studio/semengine v0.1.0-alpha.11 h1:vdi9/zL6QQmt2B0VbxXLLIoXWp01LtVfR5Xv8OxgT2M=
+github.com/c360studio/semengine v0.1.0-alpha.11/go.mod h1:9Lnv/4b0qRaePKhkRk9JtSNjca8mJsn8dBREAV7IG9s=
 github.com/cenkalti/backoff/v4 v4.3.0 h1:MyRJ/UdXutAwSAT+s3wNd7MfTIcy71VQueUuFK343L8=
 github.com/cenkalti/backoff/v4 v4.3.0/go.mod h1:Y3VNntkOUPxTVeUxJ/G5vcM//AlwfmyYozVcomhLiZE=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
