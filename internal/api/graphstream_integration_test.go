@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/natsclient"
 	"github.com/c360studio/semstreams/pkg/graphview"
 	"github.com/c360studio/semstreams/service"
 	"github.com/nats-io/nats.go/jetstream"
@@ -23,12 +23,12 @@ import (
 // initial sync, live updates, and community assignments arriving late.
 // spec: flock-communities / Communities stream to the browser
 func TestGraphStreamOverKV(t *testing.T) {
-	tc := natsclient.NewTestClient(t, natsclient.WithE2EDefaults())
+	nc := natstest.New(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
 	// Pre-create ENTITY_STATES with one boid (initial sync material).
-	es, err := tc.Client.CreateKeyValueBucket(ctx, jetstream.KeyValueConfig{Bucket: "ENTITY_STATES"})
+	es, err := nc.CreateKeyValueBucket(ctx, jetstream.KeyValueConfig{Bucket: "ENTITY_STATES"})
 	if err != nil {
 		t.Fatalf("create ENTITY_STATES: %v", err)
 	}
@@ -50,7 +50,7 @@ func TestGraphStreamOverKV(t *testing.T) {
 	}
 
 	svc, err := New(nil, &service.Dependencies{
-		NATSClient:        tc.Client,
+		NATSClient:        nc,
 		ComponentRegistry: component.NewRegistry(), // stream needs only NATS
 	})
 	if err != nil {
