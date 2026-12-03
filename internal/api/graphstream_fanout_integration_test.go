@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
 	"github.com/c360studio/semstreams/natsclient"
 	"github.com/c360studio/semstreams/service"
@@ -30,7 +30,7 @@ const seedBoidKey = "c360.semboids.sim.flock.boid.99"
 
 // streamFixture is a started service with its HTTP server, backed by real KV.
 type streamFixture struct {
-	tc  *natsclient.TestClient
+	nc  *natsclient.Client
 	svc *Service
 	srv *httptest.Server
 	es  jetstream.KeyValue
@@ -38,9 +38,9 @@ type streamFixture struct {
 
 func newStreamFixture(t *testing.T, ctx context.Context) *streamFixture {
 	t.Helper()
-	tc := natsclient.NewTestClient(t, natsclient.WithE2EDefaults())
+	nc := natstest.New(t)
 
-	es, err := tc.Client.CreateKeyValueBucket(ctx, jetstream.KeyValueConfig{Bucket: "ENTITY_STATES"})
+	es, err := nc.CreateKeyValueBucket(ctx, jetstream.KeyValueConfig{Bucket: "ENTITY_STATES"})
 	if err != nil {
 		t.Fatalf("create ENTITY_STATES: %v", err)
 	}
@@ -52,7 +52,7 @@ func newStreamFixture(t *testing.T, ctx context.Context) *streamFixture {
 	}
 
 	svc, err := New(nil, &service.Dependencies{
-		NATSClient:        tc.Client,
+		NATSClient:        nc,
 		ComponentRegistry: component.NewRegistry(),
 	})
 	if err != nil {
@@ -74,7 +74,7 @@ func newStreamFixture(t *testing.T, ctx context.Context) *streamFixture {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 
-	return &streamFixture{tc: tc, svc: s, srv: srv, es: es}
+	return &streamFixture{nc: nc, svc: s, srv: srv, es: es}
 }
 
 // boidEntityJSON builds a contract-valid boid state. The view decodes with the
@@ -89,16 +89,15 @@ func boidEntityJSON(key string, x float64) []byte {
 	return data
 }
 
-// consumerCount reports live JetStream consumers on a KV bucket's stream. The
-// test client prefixes bucket names for isolation, so the stream name has to be
-// built from that prefix.
+// consumerCount reports live JetStream consumers on a KV bucket's stream
+// (JetStream names it KV_<bucket>).
 func (f *streamFixture) consumerCount(ctx context.Context, t *testing.T, bucket string) int {
 	t.Helper()
-	js, err := f.tc.Client.JetStream()
+	js, err := f.nc.JetStream()
 	if err != nil {
 		t.Fatalf("jetstream: %v", err)
 	}
-	name := fmt.Sprintf("KV_%s%s", f.tc.BucketPrefix, bucket)
+	name := "KV_" + bucket
 	stream, err := js.Stream(ctx, name)
 	if err != nil {
 		t.Fatalf("stream %s: %v", name, err)
@@ -270,6 +269,7 @@ func TestSlowClientDoesNotStallPeers(t *testing.T) {
 // TestWatcherLossEndsStreamFailClosed covers "Stale projection is not served
 // silently": deleting the bucket destroys the shared watcher, and connected
 // responses must end rather than keep emitting the last known state.
+// spec: flock-communities / Watcher loss ends the stream fail-closed
 func TestWatcherLossEndsStreamFailClosed(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
@@ -279,11 +279,11 @@ func TestWatcherLossEndsStreamFailClosed(t *testing.T) {
 	waitBatch(t, c.batches, 10*time.Second, func(graphBatch) bool { return true })
 
 	// Destroy the bucket underneath the view.
-	js, err := f.tc.Client.JetStream()
+	js, err := f.nc.JetStream()
 	if err != nil {
 		t.Fatalf("jetstream: %v", err)
 	}
-	if err := js.DeleteKeyValue(ctx, f.tc.BucketPrefix+"ENTITY_STATES"); err != nil {
+	if err := js.DeleteKeyValue(ctx, "ENTITY_STATES"); err != nil {
 		t.Fatalf("delete bucket: %v", err)
 	}
 
@@ -298,6 +298,7 @@ func TestWatcherLossEndsStreamFailClosed(t *testing.T) {
 // TestCommunityDataRemainsOptional covers both community scenarios: a stream
 // that starts before clustering has ever run stays healthy, and assignments
 // begin flowing on that SAME connection once the bucket appears.
+// spec: flock-communities / Community data remains optional
 func TestCommunityDataRemainsOptional(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -321,7 +322,7 @@ func TestCommunityDataRemainsOptional(t *testing.T) {
 	})
 
 	// Clustering finally runs: create the bucket and write a level-0 community.
-	ci, err := f.tc.Client.CreateKeyValueBucket(ctx, jetstream.KeyValueConfig{Bucket: "COMMUNITY_INDEX"})
+	ci, err := f.nc.CreateKeyValueBucket(ctx, jetstream.KeyValueConfig{Bucket: "COMMUNITY_INDEX"})
 	if err != nil {
 		t.Fatalf("create COMMUNITY_INDEX: %v", err)
 	}

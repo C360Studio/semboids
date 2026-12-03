@@ -23,7 +23,6 @@ import (
 	"github.com/c360studio/semstreams/config"
 	"github.com/c360studio/semstreams/metric"
 	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	"github.com/c360studio/semstreams/pkg/lifecycle"
 	"github.com/c360studio/semstreams/service"
@@ -33,6 +32,7 @@ import (
 	"github.com/c360studio/semboids/componentregistry"
 	"github.com/c360studio/semboids/internal/api"
 	"github.com/c360studio/semboids/internal/boidgraph"
+	"github.com/c360studio/semboids/internal/payloads"
 	"github.com/c360studio/semboids/internal/zone"
 )
 
@@ -170,14 +170,8 @@ func run() error {
 	}
 
 	payloadReg := payloadregistry.New()
-	if err := payloadbuiltins.Register(payloadReg); err != nil {
-		return fmt.Errorf("register builtin payloads: %w", err)
-	}
-	if err := zone.RegisterPayloads(payloadReg); err != nil {
-		return fmt.Errorf("register zone payloads: %w", err)
-	}
-	if err := boidgraph.RegisterPayloads(payloadReg); err != nil {
-		return fmt.Errorf("register boid payloads: %w", err)
+	if err := payloads.Register(payloadReg); err != nil {
+		return fmt.Errorf("register payloads: %w", err)
 	}
 
 	// Boids are lifecycle participants (add-lifecycle-population): one Manager

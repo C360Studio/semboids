@@ -1,0 +1,11 @@
+# configs/flock.json at 1fbc86a through SemEngine v0.1.0-alpha.10: config.Loader.LoadFromBytes, Config.ValidateDocument,
+# then component.Registry.Declare per component (each upstream Register plus sim.Register into one registry). Scratch probe, README § Method.
+
+LoadFromBytes: <nil>
+ValidateDocument: <nil>
+Declare frames-websocket: Registry.Declare: port declaration failed: websocket.factory: config unmarshal failed: "delivery_mode" was removed: every frame is sent at most once; the at-least-once mode and its acknowledgements are gone
+Declare graph-clustering: Registry.Declare: port declaration failed: CreateGraphClustering.factory: config unmarshal failed: "batch_size" was removed: it was never read; changed groups are published every detection_interval; "enable_llm" was removed: LLM community summaries are tier 2 and not ported (#485); records carry a statistical summary; "entity_id_edges" was removed: communities are entity-ID prefix groups (ADR-099); no edges are synthesized, siblings share their prefix group; "min_community_size" was removed: communities are entity-ID prefix groups, not label propagation (ADR-099); every group is kept whatever its size
+Declare graph-index: <nil>
+Declare graph-ingest: Registry.Declare: port declaration failed: CreateGraphIngest.factory: config validation failed: Config.Validate: graph mutation provider port "graph_mutations" must be a required semengine.graph.mutation v1 nats-request input on graph.mutation.> failed: invalid configuration
+Declare rule-processor: <nil>
+Declare sim: <nil>

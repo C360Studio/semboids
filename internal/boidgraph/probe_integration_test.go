@@ -9,15 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
 	"github.com/c360studio/semstreams/metric"
-	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	graphingest "github.com/c360studio/semstreams/processor/graph-ingest"
 	"github.com/c360studio/semstreams/types"
 
-	"github.com/c360studio/semboids/internal/boidgraph"
+	"github.com/c360studio/semboids/internal/payloads"
 	simpkg "github.com/c360studio/semboids/internal/sim"
 )
 
@@ -72,20 +71,14 @@ func waitForCount(t *testing.T, reg *metric.MetricsRegistry, want uint64, timeou
 // backlog", D4).
 // spec: ingest-telemetry / End-to-end ingest latency is measured
 func TestE2ELatencyProbeTracksBacklog(t *testing.T) {
-	tc := natsclient.NewTestClient(t,
-		natsclient.WithE2EDefaults(),
-		natsclient.WithStreams(natsclient.TestStreamConfig{
-			Name: "ENTITY", Subjects: []string{"entity.>"},
-		}))
+	nc := natstest.New(t)
+	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
 	payloadReg := payloadregistry.New()
-	if err := payloadbuiltins.Register(payloadReg); err != nil {
-		t.Fatalf("register builtins: %v", err)
-	}
-	if err := boidgraph.RegisterPayloads(payloadReg); err != nil {
-		t.Fatalf("register boid payloads: %v", err)
+	if err := payloads.Register(payloadReg); err != nil {
+		t.Fatalf("register payloads: %v", err)
 	}
 
 	registry := component.NewRegistry()
@@ -98,7 +91,7 @@ func TestE2ELatencyProbeTracksBacklog(t *testing.T) {
 
 	metricsReg := metric.NewMetricsRegistry()
 	deps := component.Dependencies{
-		NATSClient:      tc.Client,
+		NATSClient:      nc,
 		MetricsRegistry: metricsReg,
 		Logger:          slog.Default(),
 		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},

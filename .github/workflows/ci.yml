@@ -45,7 +45,7 @@ jobs:
         run: go vet -tags=integration ./...
 
       - name: Pull NATS image for integration tests
-        run: docker pull nats:2.12-alpine
+        run: docker pull "$(cat internal/natstest/nats-image)"
 
       - name: Unit tests (race)
         run: task test

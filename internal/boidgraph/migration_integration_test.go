@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
 	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	"github.com/c360studio/semstreams/pkg/lifecycle"
 	"github.com/c360studio/semstreams/pkg/projection"
@@ -22,6 +22,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/c360studio/semboids/internal/boidgraph"
+	"github.com/c360studio/semboids/internal/payloads"
 )
 
 type migrationGraph struct {
@@ -33,13 +34,11 @@ type migrationGraph struct {
 
 func newMigrationGraph(t *testing.T, ctx context.Context) migrationGraph {
 	t.Helper()
-	tc := natsclient.NewTestClient(t, natsclient.WithE2EDefaults(), natsclient.WithStreams(natsclient.TestStreamConfig{Name: "ENTITY", Subjects: []string{"entity.>"}}))
+	nc := natstest.New(t)
+	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
 	reg := payloadregistry.New()
-	if err := payloadbuiltins.Register(reg); err != nil {
-		t.Fatal(err)
-	}
-	if err := boidgraph.RegisterPayloads(reg); err != nil {
-		t.Fatal(err)
+	if err := payloads.Register(reg); err != nil {
+		t.Fatalf("register payloads: %v", err)
 	}
 	registry := component.NewRegistry()
 	if err := graphingest.Register(registry); err != nil {
@@ -48,7 +47,7 @@ func newMigrationGraph(t *testing.T, ctx context.Context) migrationGraph {
 	if err := graphindex.Register(registry); err != nil {
 		t.Fatal(err)
 	}
-	deps := component.Dependencies{NATSClient: tc.Client, PayloadRegistry: reg, Logger: slog.Default(), Platform: component.PlatformMeta{Org: "c360", Platform: "semboids"}}
+	deps := component.Dependencies{NATSClient: nc, PayloadRegistry: reg, Logger: slog.Default(), Platform: component.PlatformMeta{Org: "c360", Platform: "semboids"}}
 	startComponent(t, ctx, registry, deps, "ingest", "graph-ingest", map[string]any{"ports": map[string]any{
 		"inputs": []map[string]any{
 			{"name": "entity_stream", "config": map[string]any{"kind": "jetstream", "stream_name": "ENTITY", "subjects": []string{"entity.>"}}},
@@ -56,15 +55,15 @@ func newMigrationGraph(t *testing.T, ctx context.Context) migrationGraph {
 		}, "outputs": []map[string]any{{"name": "entity_states", "config": map[string]any{"kind": "kv-write", "bucket": "ENTITY_STATES"}}},
 	}})
 	startComponent(t, ctx, registry, deps, "index", "graph-index", map[string]any{})
-	mutations, err := projection.NewMutationClient(projection.MutationClientConfig{NATS: tc.Client, Contracts: []projection.Contract{boidgraph.NeighborContract()}})
+	mutations, err := projection.NewMutationClient(projection.MutationClientConfig{NATS: nc, Contracts: []projection.Contract{boidgraph.NeighborContract()}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	mgr := lifecycle.NewManager(tc.Client, slog.Default())
+	mgr := lifecycle.NewManager(nc, slog.Default())
 	if err := mgr.Register(boidgraph.BoidWorkflow()); err != nil {
 		t.Fatal(err)
 	}
-	pub := boidgraph.NewPublisher(tc.Client, mutations, "c360", "semboids", nil, slog.Default())
+	pub := boidgraph.NewPublisher(nc, mutations, "c360", "semboids", nil, slog.Default())
 	pubctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() { defer close(done); pub.Run(pubctx) }()
@@ -76,7 +75,7 @@ func newMigrationGraph(t *testing.T, ctx context.Context) migrationGraph {
 			t.Error("publisher did not join")
 		}
 	})
-	return migrationGraph{client: tc.Client, mutations: mutations, manager: mgr, publisher: pub}
+	return migrationGraph{client: nc, mutations: mutations, manager: mgr, publisher: pub}
 }
 
 func eventuallyGraph(t *testing.T, ctx context.Context, reason string, ready func() bool) {

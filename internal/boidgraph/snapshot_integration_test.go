@@ -10,15 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	graphingest "github.com/c360studio/semstreams/processor/graph-ingest"
 	"github.com/c360studio/semstreams/types"
 	natspkg "github.com/nats-io/nats.go"
 
-	"github.com/c360studio/semboids/internal/boidgraph"
+	"github.com/c360studio/semboids/internal/payloads"
 	simpkg "github.com/c360studio/semboids/internal/sim"
 )
 
@@ -29,20 +28,14 @@ import (
 // pipeline works — the ADR-001 isolation, observed end to end.
 // spec: graph-snapshots / Neighbor sets replace on each snapshot
 func TestSnapshotsLandAndReplace(t *testing.T) {
-	tc := natsclient.NewTestClient(t,
-		natsclient.WithE2EDefaults(),
-		natsclient.WithStreams(natsclient.TestStreamConfig{
-			Name: "ENTITY", Subjects: []string{"entity.>"},
-		}))
+	nc := natstest.New(t)
+	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
 	payloadReg := payloadregistry.New()
-	if err := payloadbuiltins.Register(payloadReg); err != nil {
-		t.Fatalf("register builtins: %v", err)
-	}
-	if err := boidgraph.RegisterPayloads(payloadReg); err != nil {
-		t.Fatalf("register boid payloads: %v", err)
+	if err := payloads.Register(payloadReg); err != nil {
+		t.Fatalf("register payloads: %v", err)
 	}
 
 	registry := component.NewRegistry()
@@ -53,7 +46,7 @@ func TestSnapshotsLandAndReplace(t *testing.T) {
 		t.Fatalf("register sim: %v", err)
 	}
 	deps := component.Dependencies{
-		NATSClient:      tc.Client,
+		NATSClient:      nc,
 		Logger:          slog.Default(),
 		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},
 		PayloadRegistry: payloadReg,
@@ -74,7 +67,7 @@ func TestSnapshotsLandAndReplace(t *testing.T) {
 	// Frames observer: proves physics cadence while the graph pipeline runs.
 	var frames atomic.Int64
 	started := time.Now()
-	frameSub, err := tc.Client.Subscribe(ctx, "boids.frames", func(_ context.Context, _ *natspkg.Msg) {
+	frameSub, err := nc.Subscribe(ctx, "boids.frames", func(_ context.Context, _ *natspkg.Msg) {
 		frames.Add(1)
 	})
 	if err != nil {
@@ -101,7 +94,7 @@ func TestSnapshotsLandAndReplace(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = simLC.Stop(testStopContext(t)) })
 
-	bucket, err := tc.Client.WaitForBucket(ctx, "ENTITY_STATES", 30*time.Second)
+	bucket, err := nc.WaitForBucket(ctx, "ENTITY_STATES", 30*time.Second)
 	if err != nil {
 		t.Fatalf("ENTITY_STATES: %v", err)
 	}
