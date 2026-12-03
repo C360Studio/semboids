@@ -1,11 +1,10 @@
 ## 1. Approval
 
-- [ ] 1.1 Owner (or judge under hold-my-beer) approves the proposal and design amended for the round 2 finding 1
+- [x] 1.1 Owner (or judge under hold-my-beer) approves the proposal and design amended for the round 2 finding 1
   ruling (option B, D5). History: Q1 ruled (2026-12-03T00:24:24Z); approval at `sha256:5e04ce107b7f` declined
   (00:27:39Z); Q2 ruled (c) (00:36:04Z); accepted at `sha256:cf11568636e4` (00:41:26Z), superseded by the review
   round 1 edits to D2 and D4 (section 4); accepted at `sha256:6c04b69c51d0`, superseded by this amendment
   (#37 issuecomment-7388807578).
-  Hold: OPEN-Q proposal awaits owner approval
 
 ## 2. Implementation (owned by #37, on the SemEngine port branch per Q1)
 
