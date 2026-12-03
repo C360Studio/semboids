@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/natsclient"
 	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	graphingest "github.com/c360studio/semstreams/processor/graph-ingest"
@@ -22,10 +22,8 @@ import (
 // their triples — the host never touches the bucket directly.
 // spec: zone-model / Zones are ingested as graph entities at startup
 func TestZonesLandInEntityStates(t *testing.T) {
-	tc := natsclient.NewTestClient(t, natsclient.WithStreams(natsclient.TestStreamConfig{
-		Name:     "ENTITY",
-		Subjects: []string{"entity.>"},
-	}))
+	nc := natstest.New(t)
+	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
@@ -45,7 +43,7 @@ func TestZonesLandInEntityStates(t *testing.T) {
 		t.Fatalf("register graph-ingest: %v", err)
 	}
 	deps := component.Dependencies{
-		NATSClient:      tc.Client,
+		NATSClient:      nc,
 		Logger:          slog.Default(),
 		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},
 		PayloadRegistry: payloadReg,
@@ -83,13 +81,13 @@ func TestZonesLandInEntityStates(t *testing.T) {
 
 	// Ingest the zones through the real pipeline.
 	zones := validZones()
-	if err := Ingest(ctx, tc.Client, zones, "c360", "semboids"); err != nil {
+	if err := Ingest(ctx, nc, zones, "c360", "semboids"); err != nil {
 		t.Fatalf("Ingest: %v", err)
 	}
 
 	// Poll ENTITY_STATES for the predator zone entity.
 	wantID := "c360.semboids.sim.flock.zone.pred-1"
-	bucket, err := tc.Client.WaitForBucket(ctx, "ENTITY_STATES", 30*time.Second)
+	bucket, err := nc.WaitForBucket(ctx, "ENTITY_STATES", 30*time.Second)
 	if err != nil {
 		t.Fatalf("ENTITY_STATES bucket: %v", err)
 	}

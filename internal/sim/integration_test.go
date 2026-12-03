@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/natsclient"
 	natspkg "github.com/nats-io/nats.go"
 )
 
@@ -19,13 +19,13 @@ import (
 // robust on loaded CI runners).
 // spec: flock-egress / One aggregated frame per tick
 func TestFramesFlowThroughNATS(t *testing.T) {
-	tc := natsclient.NewTestClient(t)
+	nc := natstest.New(t)
 
 	cfg, err := json.Marshal(map[string]any{"boids": 50, "tick_hz": 30, "seed": 7})
 	if err != nil {
 		t.Fatalf("marshal config: %v", err)
 	}
-	disc, err := NewComponent(cfg, component.Dependencies{NATSClient: tc.Client, Platform: component.PlatformMeta{Org: "c360", Platform: "semboids"}})
+	disc, err := NewComponent(cfg, component.Dependencies{NATSClient: nc, Platform: component.PlatformMeta{Org: "c360", Platform: "semboids"}})
 	if err != nil {
 		t.Fatalf("NewComponent: %v", err)
 	}
@@ -35,7 +35,7 @@ func TestFramesFlowThroughNATS(t *testing.T) {
 	defer cancel()
 
 	frames := make(chan []byte, 128)
-	sub, err := tc.Client.Subscribe(ctx, DefaultSubject, func(_ context.Context, msg *natspkg.Msg) {
+	sub, err := nc.Subscribe(ctx, DefaultSubject, func(_ context.Context, msg *natspkg.Msg) {
 		frames <- msg.Data
 	})
 	if err != nil {

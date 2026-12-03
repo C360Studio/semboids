@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
 	"github.com/c360studio/semstreams/metric"
-	"github.com/c360studio/semstreams/natsclient"
 	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	graphingest "github.com/c360studio/semstreams/processor/graph-ingest"
@@ -72,11 +72,8 @@ func waitForCount(t *testing.T, reg *metric.MetricsRegistry, want uint64, timeou
 // backlog", D4).
 // spec: ingest-telemetry / End-to-end ingest latency is measured
 func TestE2ELatencyProbeTracksBacklog(t *testing.T) {
-	tc := natsclient.NewTestClient(t,
-		natsclient.WithE2EDefaults(),
-		natsclient.WithStreams(natsclient.TestStreamConfig{
-			Name: "ENTITY", Subjects: []string{"entity.>"},
-		}))
+	nc := natstest.New(t)
+	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
@@ -98,7 +95,7 @@ func TestE2ELatencyProbeTracksBacklog(t *testing.T) {
 
 	metricsReg := metric.NewMetricsRegistry()
 	deps := component.Dependencies{
-		NATSClient:      tc.Client,
+		NATSClient:      nc,
 		MetricsRegistry: metricsReg,
 		Logger:          slog.Default(),
 		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},
