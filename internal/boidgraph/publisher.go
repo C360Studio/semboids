@@ -59,6 +59,9 @@ type Publisher struct {
 	metrics    *publisherMetrics
 
 	ch chan Snapshot
+	// fence carries cull fence requests to Run. Unbuffered: a send completes
+	// only when Run receives it between snapshots (add-cull-fence D1).
+	fence chan uint32
 
 	published atomic.Uint64 // boid entities published
 	snapshots atomic.Uint64 // snapshots fully published
@@ -68,6 +71,13 @@ type Publisher struct {
 	// snapshot. It is read and written only on the coordinator goroutine
 	// (Run → publishSnapshot's post-join loop) — so no locking (D1).
 	prevHadNeighbors map[uint32]bool
+
+	// excluded holds fenced (culled) boid IDs omitted from every snapshot
+	// marshalled after the fence. Run goroutine only, so no locking.
+	// shortcut: grows by one entry per cull for the process lifetime (engine
+	// IDs are monotonic, never reused in-process), prune once a churn soak
+	// shows the map's memory matters.
+	excluded map[uint32]struct{}
 }
 
 // NewPublisher creates a Publisher with a small buffer (capacity 2: one in
@@ -85,7 +95,9 @@ func NewPublisher(pub StreamPublisher, reconciler NeighborReconciler, orgID, pla
 		platform:         platform,
 		metrics:          newPublisherMetrics(reg),
 		ch:               make(chan Snapshot, 2),
+		fence:            make(chan uint32),
 		prevHadNeighbors: make(map[uint32]bool),
+		excluded:         make(map[uint32]struct{}),
 	}
 }
 
@@ -108,6 +120,21 @@ func (p *Publisher) Counts() (snapshots, entities, dropped uint64) {
 	return p.snapshots.Load(), p.published.Load(), p.dropped.Load()
 }
 
+// Fence stops the publisher from publishing boid id and returns once no batch
+// carrying it can still reach the stream: Run takes the request only between
+// snapshots, so the in-flight batch has returned, and it records the exclusion
+// before it marshals the next snapshot, queued ones included. It returns
+// ctx.Err() when ctx ends first (including when Run is not running). The tick
+// loop and Offer are untouched.
+func (p *Publisher) Fence(ctx context.Context, id uint32) error {
+	select {
+	case p.fence <- id:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // Run consumes and publishes snapshots until ctx is cancelled.
 //
 // INVARIANT (D1/D2): snapshots are consumed strictly one at a time —
@@ -118,15 +145,33 @@ func (p *Publisher) Counts() (snapshots, entities, dropped uint64) {
 // updates can reorder across snapshots. A future "pipeline snapshots" change
 // that consumed concurrently would break this and the ordering test in
 // publisher_test.go pins it.
+//
+// A pending fence request is taken before the next snapshot (select alone
+// picks at random), so a snapshot queued when the fence was asked for never
+// carries the fenced boid.
 func (p *Publisher) Run(ctx context.Context) {
 	for {
+		select {
+		case id := <-p.fence:
+			p.exclude(id)
+			continue
+		default:
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case s := <-p.ch:
 			p.publishSnapshot(ctx, s)
+		case id := <-p.fence:
+			p.exclude(id)
 		}
 	}
+}
+
+// exclude records a fenced boid; Run goroutine only.
+func (p *Publisher) exclude(id uint32) {
+	p.excluded[id] = struct{}{}
+	delete(p.prevHadNeighbors, id)
 }
 
 // publishSnapshot marshals every boid as a BaseMessage-wrapped Graphable and
@@ -145,6 +190,9 @@ func (p *Publisher) publishSnapshot(ctx context.Context, s Snapshot) {
 	msgs := make([][]byte, 0, len(s.Boids))
 	for i := range s.Boids {
 		b := s.Boids[i]
+		if _, fenced := p.excluded[b.ID]; fenced {
+			continue
+		}
 		entity := &Entity{
 			Boid: b, OrgID: p.orgID, Platform: p.platform,
 			Tick: s.Tick, ObservedAt: s.At,
@@ -173,6 +221,9 @@ func (p *Publisher) publishSnapshot(ctx context.Context, s Snapshot) {
 	// and written on this single goroutine, so no locking (D1).
 	for i := range s.Boids {
 		b := s.Boids[i]
+		if _, fenced := p.excluded[b.ID]; fenced {
+			continue // a culled boid gets no neighbor reconcile either
+		}
 		had := p.prevHadNeighbors[b.ID]
 		has := len(b.Neighbors) > 0
 		if had && !has {

@@ -6,12 +6,16 @@
 
 ## 2. Implementation (owned by #37, on the SemEngine port branch per Q1)
 
-- [ ] 2.1 Publisher exclusion and barrier (D1). Premise: snapshots are marshalled per boid on the publisher goroutine
+- [x] 2.1 Publisher exclusion and barrier (D1). Premise: snapshots are marshalled per boid on the publisher goroutine
   (`internal/boidgraph/publisher.go:142-159`) and consumed one at a time (`publisher.go:121-130`). Add an exclusion
   set consulted while marshalling and a fence request `Run` answers only between snapshots. Check: unit test with a
   fake `StreamPublisher` that blocks a batch carrying boid 7, issues the fence, and asserts the reply arrives only
   after that batch returns and that the next queued snapshot publishes no boid 7 (literal IDs); mutation check
   reports `detection`.
+  Done in #37 (PR #52): `Publisher.Fence` plus a Run-owned exclusion set; a pending fence is taken before the
+  next snapshot, and a fenced boid gets no neighbor reconcile. Not wired into the cull path yet: that is 2.2's
+  waiter. Mutants (buffered fence channel, no marshal skip, no neighbor-loop skip, no fence priority) all report
+  `detection`.
 - [ ] 2.2 Fence waiter (D2, D3). Premise: today the delete is submitted at observation (`internal/sim/lifecycle.go:
   159-162`). After the publisher confirms, publish one fence marker for the boid (a SemBoids-owned Graphable built
   from the entity ID alone: one reclaim-fence triple with a per-cull token; no position, velocity, neighbor or
