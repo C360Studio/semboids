@@ -175,8 +175,22 @@ class ReviewGuards(unittest.TestCase):
         censored = aggregate.direction('e2e_p99_seconds', [run('a1', True), run('a2', False)],
                                        [run('b1', False), run('b2', True)])
         self.assertTrue(censored['verdict'].startswith('unproved'))
-        self.assertIsNone(censored['ratios'])
+        self.assertEqual(censored['ratios'], [None, None])
         self.assertEqual(censored['censored_runs'], ['a1', 'b2'])
+        # Only pair 1 censored: pair 2 keeps its own ratio (30/60).
+        one = aggregate.direction('e2e_p99_seconds', [run('a1', True), run('a2', False)],
+                                  [run('b1', False), dict(run('b2', False), e2e_p99_seconds=30.0)])
+        self.assertEqual((one['ratios'], one['censored_runs']), ([None, 0.5], ['a1']))
+        self.assertTrue(one['verdict'].startswith('unproved'))
+        # Review round 2: pair 1 censored at 65 s on both sides plus pair 2 missing must not yield [1.0, None].
+        both = aggregate.direction('e2e_p99_seconds',
+                                   [dict(run('a1', True), e2e_p99_seconds=65.0), run('a2', False)],
+                                   [dict(run('b1', True), e2e_p99_seconds=65.0),
+                                    dict(run('b2', False), e2e_p99_seconds=None)])
+        self.assertEqual(both['ratios'], [None, None])
+        self.assertEqual(both['censored_runs'], ['a1', 'b1'])
+        self.assertTrue(both['verdict'].startswith('unproved'))
+        self.assertIn('missing observation', both['verdict'])
         exact = aggregate.direction('e2e_p99_seconds', [run('a1', False), run('a2', False)],
                                     [run('b1', False), run('b2', False)])
         self.assertEqual(exact['verdict'], 'equal in both pairs')

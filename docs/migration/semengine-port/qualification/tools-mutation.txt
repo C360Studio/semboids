@@ -34,3 +34,9 @@ Archive replay (copy of the campaign): target-churn-1 committed rate set to null
   churn committed verdict "unproved: missing observation"; churn p50 still "both new better than both old (separated)";
   target-churn-1 committed_within_5pct_of_offered None, other floors True; pair commit ratio None;
   stable hashes "unproved: missing tick" {target-stable-2: [900]}, mismatches [].
+Review round 2 (PR #55 comment 7392767100), Python copies under /tmp in the repo layout; real aggregate.py SHA-256
+61e67734…b4ca2e unchanged after; unmutated copy: 17 tests OK:
+  pairs: per-pair ratio ignores censor flags          -> FAIL test_censored_quantiles_are_unproved_not_equal
+         ([1.0, 1.0] != [None, None]): detection
+  order: missing-observation return before censoring  -> ERROR (KeyError 'censored_runs') in the same test: detection
+Archive replay with the fix: comparison.json reproduced byte for byte (no censored quantile in the campaign).

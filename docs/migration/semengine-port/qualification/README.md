@@ -3,9 +3,12 @@
 Plan: `openspec/changes/qualify-semengine-alpha11/` (design D1–D7, approved by the judge at `sha256:4d8069186ba5`,
 PR #55 comment 7391387097). Run on 2026-12-03 by claude (opus, high).
 
-**Status: the workload qualifies with no regression. Every hold is closed or waived by the owner by number, and #30 awaits an approving review of PR #55.** On every throughput and
-latency measure, SemEngine (B) is either equal to the frozen SemStreams build (A) or better in both pairs with
-separated ranges. Every hard floor passes, and the carried WebSocket disconnect is gone. Every SemEngine hold is
+**Status: the workload qualifies with no regression. Every hold is closed or waived by the owner by number, and #30 awaits an approving review of PR #55.** No measure is worse on SemEngine (B) than
+on the frozen SemStreams build (A) in both pairs. Stable throughput is better on B in both pairs with separated
+ranges (committed writes B/A 1.457, 1.443). Churn throughput has no repeatable direction; both arms keep up with the
+offered load. Latency, read from uncensored histogram estimates, is better on B in both pairs with the medians and
+p99s in separate histogram buckets, except churn p50: all four churn medians fall in the same (64, 128] ms bucket,
+so only the interpolated estimates order them (see *Workload comparison*). Every hard floor passes, and the carried WebSocket disconnect is gone. Every SemEngine hold is
 waived by the owner by number: #836 and #867 ([#30 comment](https://github.com/C360Studio/semboids/issues/30#issuecomment-7392580342)) and #871, which is hold 2 ([#30 comment](https://github.com/C360Studio/semboids/issues/30#issuecomment-7392597411)).
 The upstream issues stay open; see *Holds*.
 
@@ -38,6 +41,9 @@ results are ratios, not absolute rates.
     `stream="ENTITY",consumer="graph-ingest-entity-wildcard"`, at both scrapes (`TestSummarizeReadsOnlyGraphIngestBacklog`).
   - `aggregate.py` returns an unproved result for a missing rate, a zero baseline, or a quantile censored at the
     histogram's top bucket, and the other results survive.
+- Review round 2 fix (PR #55 comment 7392767100): `aggregate.py` computes each pair's ratio from that pair's own
+  values and censor flags. A censored pair's ratio is null and its runs are named even when the other pair is
+  missing; an unaffected pair keeps its ratio. The archive replay reproduces `comparison.json` byte for byte.
   - It checks the required hash ticks 300–1800 in all four stable runs and reports a missing tick apart from a
     mismatch.
   - `operations.py` judges #765 on the indexed and target revision watermark, not the event count.
@@ -76,20 +82,26 @@ Paired B/A ratios. Lower throughput is worse; higher latency or backlog growth i
 | Profile, measure | A1, A2 | B1, B2 | B/A pair 1, 2 | Direction |
 | --- | --- | --- | --- | --- |
 | stable, offered/s | 5,999.5, 5,999.0 | 5,999.3, 5,999.5 | 1.000, 1.000 | matched load |
+| stable, accepted/s | 5,999.5, 5,999.0 | 6,000.4, 6,000.6 | 1.0002, 1.0003 | both new better (separated) |
 | stable, committed writes/s | 2,533, 2,518 | 3,690, 3,633 | **1.457, 1.443** | both new better than both old (separated) |
 | stable, backlog growth/s | 3,466, 3,481 | 2,310, 2,367 | 0.666, 0.680 | both new better (separated) |
 | stable, e2e p50 s | 24.73, 24.12 | 15.43, 16.15 | 0.624, 0.669 | both new better (separated) |
 | stable, e2e p99 s | 63.83, 63.61 | 32.40, 32.43 | 0.508, 0.510 | both new better (separated) |
-| churn, offered/s | 409.97, 409.43 | 409.94, 409.96 | 1.000, 1.001 | matched load |
-| churn, committed writes/s | 414.97, 414.48 | 414.96, 414.99 | 1.000, 1.001 | no repeatable direction (both equal to offered) |
+| churn, offered = accepted/s | 409.97, 409.43 | 409.94, 409.96 | 0.99994, 1.0013 | no repeatable direction (pair 1 lower, pair 2 higher) |
+| churn, committed writes/s | 414.97, 414.48 | 414.96, 414.99 | 0.99999, 1.0012 | no repeatable direction (pair 1 lower, pair 2 higher; both keep up) |
 | churn, backlog growth/s | 0, 0 | 0, 0 | unknown (zero baseline) | equal in both pairs: 0 → 0 outstanding in all four |
-| churn, e2e p50 s | 0.116, 0.110 | 0.065, 0.066 | 0.560, 0.603 | both new better (separated) |
+| churn, e2e p50 s | 0.116, 0.110 | 0.065, 0.066 | 0.560, 0.603 | interpolated estimates: both new better (separated); all four in the (64, 128] ms bucket |
 | churn, e2e p99 s | 0.304, 0.335 | 0.248, 0.249 | 0.816, 0.742 | both new better (separated) |
 
 After review round 1, `comparison.json` was regenerated from the same archive. One verdict changed: churn backlog
 growth went from "no repeatable direction" to "equal in both pairs", which matches what this table already said.
-Every other verdict, ratio and floor is unchanged. All eight runs' p50 and p99 are exact quantiles, with none above
-the histogram's top bucket.
+Every other verdict, ratio and floor is unchanged. All eight runs' p50 and p99 are uncensored histogram estimates:
+`load.py` interpolates inside the bucket that holds the quantile, and none is above the top finite bucket (524 s).
+Every stable p50 and p99 and every churn p99 lies in a different bucket on A than on B (stable p50 (16.4, 32.8] s on A,
+(8.2, 16.4] s on B; stable p99 (32.8, 65.5] s and (16.4, 32.8] s; churn p99 (256, 512] ms and (128, 256] ms), so the
+buckets alone order them. The churn p50 does not: all four medians lie in (64, 128] ms, and the B < A ordering rests on
+interpolation inside that bucket. What the buckets do show is that B commits more writes within 64 ms: 49.4% and
+48.9% of churn writes on B, against 29.8% and 31.3% on A (raw bucket deltas, end minus start scrape).
 
 Stable is an overload on both arms: about 6,000/s offered against roughly 2,500 (A) and 3,700 (B) committed. The
 gain is in how far behind each falls, not a keep-up result. Churn keeps up on both arms.
@@ -176,7 +188,7 @@ writes resumed. I did not read the browser console. The task exited 143 because 
 
 | Capability | Evidence at B | Result |
 | --- | --- | --- |
-| Graph mutation/ingest | gates; stable/churn committed writes; cold starts | qualified; better than A |
+| Graph mutation/ingest | gates; stable/churn committed writes; cold starts | qualified; better than A at the stable overload, no repeatable direction in churn (both keep up) |
 | Relationship correctness | neighbor reconcile and empty-clear integration tests (#26); cull-fence tests; graph pane | qualified (integration tests) |
 | Rules | churn runs with steering on: `predator-flee`/`clear` fired 264 and 146 times; live toggles | qualified |
 | Lifecycle | 225 spawns per churn run, 0 refused; re-adoption on restart; demo culls and reclaims | qualified; churn windows had 0 culls on B (see below) |

@@ -89,3 +89,16 @@
   `progress` (`performance/operations-r2/`).
 - [x] 7.5 Report: hold-2 row (`710812a`), demo broker provenance, the backend-restart screenshot de-duplicated and
   labelled as an observer timing, and added tests attributed to their PRs (`gates/reconcile.json`).
+
+## 8. Review round 2 (REQUEST CHANGES at `4cab20d`, codex gpt-6.2-astra high, comment 7392767100)
+
+- [x] 8.1 `aggregate.py` computes each pair's ratio from its own two values and censor flags: a censored pair's ratio
+  is null and its runs are named even when the other pair is missing; an unaffected pair keeps its ratio. Check: the
+  combined case (pair 1 censored, pair 2 missing yields `[None, None]`, not `[1.0, None]`) and a one-pair-censored
+  case in `test_censored_quantiles_are_unproved_not_equal`; mutation `detection` ×2; archive replay reproduces
+  `comparison.json` byte for byte.
+- [x] 8.2 Report: churn throughput reads "no repeatable direction" (committed B/A 0.99999, 1.0012; accepted 0.99994,
+  1.0013); percentiles are "uncensored histogram estimates"; the churn p50 ordering is qualified (all four medians in
+  the (64, 128] ms bucket), checked against the raw bucket deltas and `comparison.json` → `directions.churn`.
+- [x] 8.3 `gates/reconcile.json`: full Git commit subjects; each suite's removal attribution filtered to its own
+  removed tests.

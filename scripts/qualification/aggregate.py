@@ -27,13 +27,17 @@ def direction(measure, baseline_runs, target_runs):
     not a measurement) leaves the measure unproved; it never reads as equal."""
     a = [run[measure] for run in baseline_runs]
     b = [run[measure] for run in target_runs]
-    censored = [run['run'] for run in [*baseline_runs, *target_runs] if run.get(measure + '_lower_bound')]
-    ratios = [ratio(x, y) for x, y in zip(a, b)]
+    is_censored = lambda run: bool(run.get(measure + '_lower_bound'))
+    censored = [run['run'] for run in [*baseline_runs, *target_runs] if is_censored(run)]
+    # Each pair's ratio comes from its own two values and censor flags; a censored pair is unknown.
+    ratios = [None if is_censored(x) or is_censored(y) else ratio(x[measure], y[measure])
+              for x, y in zip(baseline_runs, target_runs)]
+    if censored:
+        return dict(baseline=a, target=b, ratios=ratios, censored_runs=censored,
+                    verdict='unproved: quantile above the top histogram bucket (lower bound only)'
+                    + ('; missing observation' if None in a or None in b else ''))
     if None in a or None in b:
         return dict(baseline=a, target=b, ratios=ratios, verdict='unproved: missing observation')
-    if censored:
-        return dict(baseline=a, target=b, ratios=None, censored_runs=censored,
-                    verdict='unproved: quantile above the top histogram bucket (lower bound only)')
     better = MEASURES[measure]
     worse = (lambda x, y: x < y) if better == 'higher' else (lambda x, y: x > y)
     pair_worse = [worse(y, x) for x, y in zip(a, b)]
