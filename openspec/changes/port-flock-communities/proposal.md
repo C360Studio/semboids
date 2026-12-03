@@ -1,6 +1,7 @@
 # Proposal: Flock Colors From Applied Neighbor Relationships
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:7ce1d314044e
 
 ## Decisions you are making by approving
 

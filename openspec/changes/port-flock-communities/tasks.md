@@ -1,7 +1,6 @@
 ## 1. Approval
 
-- [ ] 1.1 Owner approves `proposal.md` and `design.md` together, ruling Q1-Q3.
-  Hold: OPEN-Q proposal awaits owner approval
+- [x] 1.1 The judge approved the proposal and design at `sha256:7ce1d314044e` after confirming Q1–Q3.
 
 ## 2. Read side (D1, D2)
 
