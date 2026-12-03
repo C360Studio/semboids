@@ -184,7 +184,8 @@ function hashSlot(communityID: string): number {
  * there are no more of them than slots, and a merged flock keeps the colour of
  * the id that survives. Past the last slot, a flock takes its hash colour; when
  * that colour's slot frees, the flock claims it before any other flock picks,
- * so it keeps the colour it was drawn in.
+ * so it keeps the colour it was drawn in. It trades that colour for a free slot
+ * only once every new flock in the same update has one.
  */
 export class FlockPalette {
   // Plain Map: slot bookkeeping, read only through color(); the reactive
@@ -206,8 +207,8 @@ export class FlockPalette {
     }
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const used = new Set(this.slots.values());
-    // An overflow flock already shows its hash colour: it reclaims that slot
-    // as soon as the slot is free, ahead of every other claimant.
+    // 1. An overflow flock already shows its hash colour: it reclaims that
+    //    slot as soon as the slot is free, ahead of every other claimant.
     for (const id of [...this.overflow].sort()) {
       const own = hashSlot(id);
       if (used.has(own)) continue;
@@ -215,15 +216,23 @@ export class FlockPalette {
       used.add(own);
       this.overflow.delete(id);
     }
-    // New flocks, then overflow flocks whose own colour is still taken, get
-    // the lowest free slot: distinct colours win while there is room.
+    // 2. Flocks new in this update take the lowest free slot, or overflow onto
+    //    their hash colour; they have no colour to keep yet.
     for (const id of [...live].sort()) {
-      if (this.slots.has(id)) continue;
+      if (this.slots.has(id) || this.overflow.has(id)) continue;
       const free = PALETTE.findIndex((_, slot) => !used.has(slot));
       if (free === -1) {
-        this.overflow.add(id); // hash colour
+        this.overflow.add(id);
         continue;
       }
+      this.slots.set(id, free);
+      used.add(free);
+    }
+    // 3. Only then does an overflow flock whose colour is still taken give it
+    //    up for a slot left free: distinct colours win while there is room.
+    for (const id of [...this.overflow].sort()) {
+      const free = PALETTE.findIndex((_, slot) => !used.has(slot));
+      if (free === -1) break;
       this.slots.set(id, free);
       used.add(free);
       this.overflow.delete(id);

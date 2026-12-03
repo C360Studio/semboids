@@ -138,20 +138,23 @@ describe("FlockPalette", () => {
   });
 });
 
+const P = "c360.semboids.sim.flock.boid.";
+// flocks builds an assignment map: three members per listed flock, each named
+// by the flock's number unless merged into another.
+function flocks(ids: number[], merged: Record<number, number> = {}): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const id of ids) {
+    const name = P + (merged[id] ?? id);
+    for (const m of ["", "a", "b"]) out[P + id + m] = name;
+  }
+  return out;
+}
+
 describe("FlockPalette overflow", () => {
   // Review round 1 on PR #51: an overflow flock that survives a merge once its
   // own (hash) colour has freed must keep that colour, not take another slot.
   // spec: graph-pane / Live flocks keep distinct colors
   it("lets a surviving overflow flock keep its hash colour", () => {
-    const P = "c360.semboids.sim.flock.boid.";
-    const flocks = (ids: number[], merged: Record<number, number> = {}) => {
-      const out: Record<string, string> = {};
-      for (const id of ids) {
-        const name = P + (merged[id] ?? id);
-        for (const m of ["", "a", "b"]) out[P + id + m] = name;
-      }
-      return out;
-    };
     const p = new FlockPalette();
     p.update(flocks([1, 2, 3, 4, 5, 6, 7, 8]));
     expect(p.color(P + "8")).toBe("#007d79"); // slot 7, teal
@@ -162,6 +165,21 @@ describe("FlockPalette overflow", () => {
     expect(p.color(P + "13")).toBe("#ff7eb6");
     const finals = [2, 4, 5, 6, 7, 13].map((n) => p.color(P + n));
     expect(new Set(finals).size).toBe(6);
+  });
+
+  // Review round 2: 13's pink is still held by flock 3, and two new flocks
+  // arrive in the same batch that frees two slots. The newcomers take them;
+  // 13 keeps pink and all eight colours stay in use.
+  // spec: graph-pane / Live flocks keep distinct colors
+  it("gives freed slots to new flocks before moving an overflow flock", () => {
+    const p = new FlockPalette();
+    p.update(flocks([1, 2, 3, 4, 5, 6, 7, 8]));
+    p.update(flocks([1, 2, 3, 4, 5, 6, 7, 8, 13]));
+    expect(p.color(P + "13")).toBe("#ff7eb6");
+    p.update(flocks([2, 3, 4, 5, 6, 7, 8, 13, 80, 81], { 8: 13 }));
+    expect(p.color(P + "13")).toBe("#ff7eb6");
+    const finals = [2, 3, 4, 5, 6, 7, 13, 80, 81].map((n) => p.color(P + n));
+    expect(new Set(finals)).toEqual(new Set(SLOT));
   });
 
   // spec: graph-pane / Live flocks keep distinct colors
@@ -177,6 +195,77 @@ describe("FlockPalette overflow", () => {
     p.update(nine);
     const colours = Object.values(nine).map((id) => p.color(id));
     expect(new Set(colours).size).toBe(8);
+  });
+});
+
+describe("FlockPalette histories", () => {
+  // Generated check over random assignment histories. Each property is read off
+  // the graph-pane requirement in colours the pane shows, never off the
+  // palette's internals:
+  //  keep    - a flock whose colour no other live flock shared keeps it;
+  //  group   - of the survivors that shared a colour, at least one keeps it;
+  //  newcomer- if any survivor's colour changed, every new flock got a colour
+  //            of its own (freed slots go to new flocks first);
+  //  fill    - live flocks show min(8, count) distinct colours.
+  // spec: graph-pane / Live flocks keep distinct colors
+  it("keeps colours and fills the palette across random histories", () => {
+    let seed = 2027;
+    const rand = () => {
+      // mulberry32: a fixed seed keeps failures reproducible.
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = seed;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const reached = { overflow: 0, reclaim: 0, promote: 0, newcomerOverflow: 0, shrinkBelow8: 0 };
+    for (let run = 0; run < 300; run++) {
+      const p = new FlockPalette();
+      let live: string[] = [];
+      let next = 0;
+      for (let step = 0; step < 25; step++) {
+        const before = new Map(live.map((id) => [id, p.color(id)]));
+        const kept = live.filter(() => rand() < 0.75);
+        const fresh = Array.from({ length: Math.floor(rand() * 5) }, () => P + next++);
+        live = [...kept, ...fresh];
+        p.update(Object.fromEntries(live.map((id) => [id, id])));
+        const after = new Map(live.map((id) => [id, p.color(id)]));
+
+        const sharers = (c: string) => [...before].filter(([, bc]) => bc === c).length;
+        let moved = false;
+        for (const id of kept) {
+          const was = before.get(id)!;
+          if (sharers(was) === 1) expect(after.get(id), `keep ${id}`).toBe(was);
+          if (after.get(id) !== was) moved = true;
+        }
+        for (const c of new Set(before.values())) {
+          const group = kept.filter((id) => before.get(id) === c);
+          if (group.length > 0) {
+            expect(group.some((id) => after.get(id) === c), `group ${c}`).toBe(true);
+            if (group.length > 1 && before.size > 8 && !group.every((id) => after.get(id) === c)) {
+              reached.promote++;
+            }
+          }
+        }
+        const counts = new Map<string, number>();
+        for (const c of after.values()) counts.set(c, (counts.get(c) ?? 0) + 1);
+        if (moved) {
+          for (const id of fresh) expect(counts.get(after.get(id)!), `newcomer ${id}`).toBe(1);
+        }
+        expect(counts.size, "fill").toBe(Math.min(8, live.length));
+
+        if (live.length > 8) reached.overflow++;
+        if (live.length > 8 && fresh.some((id) => counts.get(after.get(id)!)! > 1)) reached.newcomerOverflow++;
+        if (before.size > 8 && live.length < 8) reached.shrinkBelow8++;
+        for (const id of kept) {
+          const was = before.get(id)!;
+          const holderGone = [...before].some(([o, c]) => c === was && o !== id && !kept.includes(o));
+          if (sharers(was) > 1 && holderGone && after.get(id) === was) reached.reclaim++;
+        }
+      }
+    }
+    // Boundary reach: every regime the properties speak about was exercised.
+    for (const [k, v] of Object.entries(reached)) expect(v, `reached ${k}`).toBeGreaterThan(0);
   });
 });
 

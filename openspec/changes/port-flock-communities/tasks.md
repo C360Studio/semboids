@@ -65,6 +65,21 @@
   disconnected do not linger. Check: vitest with three linked nodes, reconnect, two nodes left; mutant (no clear):
   detection.
 
+## 8. Review round 2 (codex, `Verdict: REQUEST CHANGES` at `e24ee77`)
+
+- [x] 8.1 Blocking: the second allocation pass sorted surviving overflow ids together with same-batch newcomers, so
+  overflow flock 13 took a freed slot ahead of new flocks 80 and 81 and lost its pink
+  (`ui/src/lib/stores/graph.svelte.ts:220`). Fix, in the reviewer's order: reclaim own colours, then new flocks take
+  free slots, then remaining overflow flocks are promoted into whatever is left. Check: vitest replays the round-2
+  history (13 stays pink, all eight colours in use); cp + SHA-256 mutant restoring the combined pass: detection.
+- [x] 8.2 Generated check: `FlockPalette histories` runs 300 seeded random histories of 25 updates (survivors kept
+  with p=0.75, 0-4 new flocks per update) and asserts, in displayed colours only: a flock with an unshared colour
+  keeps it; each shared colour stays with at least one survivor; any colour change implies every new flock got a
+  colour of its own; live flocks show min(8, count) distinct colours. Boundary reach is asserted (overflow, reclaim
+  after the holder dissolves, promotion, overflowing newcomers, shrinking from over eight to under eight). Mutants:
+  round-1 no-reclaim, round-2 combined pass, never-promote, forget-all-slots: detection by this test alone; the
+  "shared colour" assertion was not isolated (a mutant aimed at it tripped the newcomer assertion first).
+
 ## 6. Close
 
 - [x] 6.1 `task verify` green; PR body lists checks, mutation results and `implemented-by: claude (opus, high)`.
