@@ -672,6 +672,7 @@ func (c *Component) publishTransition(ctx context.Context, tr transition) {
 	if tr.entered {
 		event = "entered"
 	}
+	// shortcut: generic core.json.v1 because the rule processor keys only generic JSON by its string entity_id (typed payloads lose the per-boid rule record, #13), convert both zone-event publishers to one registered type once SemBoids pins a SemEngine release containing semengine#837
 	payload := message.NewGenericJSON(map[string]any{
 		"entity_id": fmt.Sprintf("%s.%s.sim.flock.boid.%d", c.org, c.platform, tr.boidID),
 		"boid_id":   tr.boidID,
@@ -718,6 +719,7 @@ func (c *Component) applyPopulation() {
 // event="lingered" on the same stream the transition events ride — the
 // predator-cull rule keys off event==lingered (add-lifecycle-population D3).
 func (c *Component) publishLingered(ctx context.Context, lg linger) {
+	// shortcut: generic core.json.v1 because predator-cull's lifecycle_transition needs the message keyed to the boid and the rule processor keys only generic JSON by its string entity_id (#13), convert together with publishTransition once SemBoids pins a SemEngine release containing semengine#837
 	payload := message.NewGenericJSON(map[string]any{
 		"entity_id": boidgraph.BoidEntityID(c.org, c.platform, lg.boidID),
 		"boid_id":   lg.boidID,
