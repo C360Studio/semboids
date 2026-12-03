@@ -82,23 +82,67 @@ class ReviewGuards(unittest.TestCase):
     def test_steady_activation_requires_full_public_readiness(self):
         statuses = {name: {'enabled': True, 'state': 'started', 'healthy': True}
                     for name in load.REQUIRED_COMPONENTS}
-        text = 'boids_lifecycle_spawns_total 200\nboids_lifecycle_culls_total 0\n'
-        text += 'boids_graph_dial_hz 0\nboids_graph_entities_published_total 0\n'
-        for provider in ('graph_ingest', 'graph_index'):
-            for suffix, value in [('bootstrap_complete', 1), ('readiness', 1), ('lag', 0)]:
-                text += f'semstreams_{provider}_{suffix} {value}\n'
-        metrics = load.exposition(text)
-        queue = {'outstanding': 0}
-        self.assertEqual(load.readiness_failures(statuses, metrics, queue, 200), [])
-        for mutate in [lambda s,m,q: s['graph-ingest'].update(state='initialized'),
-                       lambda s,m,q: s['graph-index'].update(healthy=False),
-                       lambda s,m,q: m.pop('semstreams_graph_index_bootstrap_complete'),
-                       lambda s,m,q: m.update(boids_lifecycle_spawns_total=[({}, 199)]),
-                       lambda s,m,q: m.update(boids_lifecycle_culls_total=[({}, 1)]),
-                       lambda s,m,q: q.update(outstanding=1)]:
-            ss, mm, qq = copy.deepcopy(statuses), copy.deepcopy(metrics), copy.deepcopy(queue)
-            mutate(ss, mm, qq)
-            self.assertTrue(load.readiness_failures(ss, mm, qq, 200))
+        for substrate in ('semstreams', 'semengine'):
+            text = 'boids_lifecycle_spawns_total 200\nboids_lifecycle_culls_total 0\n'
+            text += 'boids_graph_dial_hz 0\nboids_graph_entities_published_total 0\n'
+            for provider in ('graph_ingest', 'graph_index'):
+                for suffix, value in [('bootstrap_complete', 1), ('readiness', 1), ('lag', 0)]:
+                    text += f'{substrate}_{provider}_{suffix} {value}\n'
+            metrics = load.exposition(text)
+            queue = {'outstanding': 0}
+            self.assertEqual(load.readiness_failures(statuses, metrics, queue, 200, substrate), [])
+            other = 'semengine' if substrate == 'semstreams' else 'semstreams'
+            self.assertEqual(len(load.readiness_failures(statuses, metrics, queue, 200, other)), 6)
+            for mutate in [lambda s,m,q: s['graph-ingest'].update(state='initialized'),
+                           lambda s,m,q: s['graph-index'].update(healthy=False),
+                           lambda s,m,q: m.pop(f'{substrate}_graph_index_bootstrap_complete'),
+                           lambda s,m,q: m.update({f'{substrate}_graph_ingest_lag': [({}, 3)]}),
+                           lambda s,m,q: m.update(boids_lifecycle_spawns_total=[({}, 199)]),
+                           lambda s,m,q: m.update(boids_lifecycle_culls_total=[({}, 1)]),
+                           lambda s,m,q: q.update(outstanding=1)]:
+                ss, mm, qq = copy.deepcopy(statuses), copy.deepcopy(metrics), copy.deepcopy(queue)
+                mutate(ss, mm, qq)
+                self.assertTrue(load.readiness_failures(ss, mm, qq, 200, substrate))
+
+    def test_semengine_families_read_positive_samples(self):
+        # Oracle: SemEngine alpha.11 family names copied from their declarations
+        # (docs/migration/semengine-port/README.md, name map), each with a distinct
+        # positive sample, so a wrong name reads None and fails.
+        literal = {
+            'boids_graph_entities_published_total': 11, 'boids_graph_snapshots_published_total': 12,
+            'boids_graph_snapshots_dropped_total': 13, 'semengine_datamanager_entities_updated_total': 14,
+            'boids_graph_neighbor_clear_failures_total': 15, 'boids_lifecycle_reclaim_failures_total': 16,
+            'boids_lifecycle_spawns_total': 17, 'boids_lifecycle_culls_total': 18,
+            'semengine_graph_ingest_mutation_rejections_total': 19,
+            'semengine_graph_ingest_predicate_contract_rejections_total': 20,
+            'semengine_graph_ingest_entity_state_contract_rejections_total': 21,
+            'semengine_graph_index_events_processed_total': 22,
+            'semengine_websocket_messages_received_total': 23, 'semengine_websocket_messages_sent_total': 24,
+            'semengine_websocket_errors_total': 25,
+        }
+        metrics = load.exposition(''.join(f'{name}{{listener="x"}} {value}\n' for name, value in literal.items()))
+        names = load.counters('semengine')
+        self.assertEqual(sorted(names.values()), sorted(literal))
+        for key, name in names.items():
+            self.assertEqual(load.total(metrics, name), literal[name], key)
+        self.assertEqual(load.family('semengine', load.POISON), 'semengine_graph_ingest_poisoned_entities')
+        self.assertEqual(load.missing_families(metrics, metrics, names.values()), [])
+        self.assertEqual(load.missing_families({}, metrics, names.values()), list(names.values()))
+        semstreams = load.counters('semstreams')
+        self.assertEqual(load.missing_families(metrics, metrics, semstreams.values()),
+                         [name for name in semstreams.values() if name.startswith('semstreams_')])
+        with self.assertRaises(ValueError):
+            load.family('semstream', 'x')
+
+    def test_substrate_must_match_the_binary(self):
+        engine = 'path\tgithub.com/c360studio/semboids/cmd/semboids\n\tdep\tgithub.com/c360studio/semengine\tv0.1.0-alpha.11\th1:x=\n'
+        streams = '\tdep\tgithub.com/c360studio/semstreams\tv1.0.0-beta.162\th1:y=\n'
+        load.check_substrate('semengine', engine)
+        load.check_substrate('semstreams', streams)
+        for substrate, text in [('semstreams', engine), ('semengine', streams), ('semengine', engine + streams),
+                                ('semengine', 'path\tgithub.com/c360studio/semengine/cmd/x\n')]:
+            with self.assertRaises(RuntimeError):
+                load.check_substrate(substrate, text)
 
     def test_cleanup_keeps_app_and_broker_cleanup_after_observer_failures(self):
         app = Mock()

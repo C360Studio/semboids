@@ -4,16 +4,23 @@
 
 ## 2. Measuring tools (D1, D2)
 
-- [ ] 2.1 Sweep reads `semengine_` families and lists absent ones. Premise: `cmd/sweep/main.go:331-343` (`sumSeries`
+- [x] 2.1 Sweep reads `semengine_` families and lists absent ones. Premise: `cmd/sweep/main.go:331-343` (`sumSeries`
   returns 0 when absent), `:507-547` (`semstreams_` names), `:568-569` (validity checks only the tick counter).
   Check: table test over `summarize` with a literal scrape holding one positive sample per family (each delta and
   rate a hand-derived literal) and an empty scrape (every needed family listed, window invalid); mutation check
   reports `detection` for a renamed family and for dropping the presence check.
-- [ ] 2.2 Harness takes `--substrate semstreams|semengine`; one suffix table builds `COUNTERS`, the admission gauges
+  Done: `TestSummarizeReadsSemEngineFamilies`, `TestSummarizeListsMissingFamilies`; `scripts/ateam mutate`
+  `detection` ×2 (ingest family renamed to `semstreams_`; `len(neededMissing) == 0` dropped).
+- [x] 2.2 Harness takes `--substrate semstreams|semengine`; one suffix table builds `COUNTERS`, the admission gauges
   and the poison and WebSocket names. Premise: `scripts/qualification/load.py:22-37,173-174`, `analyze.py:131-132`,
   `operations.py:133,143`, `campaign.py:16-21`. `load.py` refuses a binary whose `go version -m` lacks the named
   module. Check: `test_review_guards.py` gains a literal SemEngine scrape (positive sample per family), the
   SemStreams case still admitted, a mismatched substrate refused, and absent families reported `missing`.
+  Done: `test_semengine_families_read_positive_samples`, `test_substrate_must_match_the_binary`, readiness test over
+  both substrates; copy-based mutants (cp + SHA-256, `load.py` unchanged) `detection` ×3 (misspelt family, guard
+  accepting a second substrate, `missing_families` using `and`). `analyze.py` adds the D6 hold-row measures
+  (RULE_STATE records, `reclaims_pending`, applied-sequence log lines) and WebSocket connection ages (D5);
+  `operations.py` adds the warm-restart index timeline (D6, #765); `campaign.py` adds the cold starts (D4).
 - [ ] 2.3 Harness image is `nats:2.15.0-alpine@sha256:ac8f88a6…d8d4`, read from `internal/natstest/nats-image`
   (premise `load.py:21`). Check: manifest of the first run names it.
 
