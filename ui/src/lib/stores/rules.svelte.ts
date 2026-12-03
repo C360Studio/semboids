@@ -1,16 +1,13 @@
 /**
  * Rule-gate toggle store backed by the boids API (/boids/rules). Toggles
  * flip optimistically and revert if the backend rejects or is unreachable.
- *
- * Interim mechanism note: the backend gates modifier kinds app-side while
- * rule-engine hot reload is unreachable upstream
- * (https://github.com/C360Studio/semstreams/issues/455); these endpoints
- * keep the same shape when that lands.
+ * A 503 from the rule list means the host runs without a rule processor:
+ * the store reports "unavailable" and toggling does nothing.
  */
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
-export type GateStatus = "idle" | "loading" | "ready" | "error";
+export type GateStatus = "idle" | "loading" | "ready" | "error" | "unavailable";
 
 export class RuleGates {
   states = $state<Record<string, boolean>>({});
@@ -27,6 +24,11 @@ export class RuleGates {
     this.status = "loading";
     try {
       const res = await this.fetchFn("/boids/rules");
+      if (res.status === 503) {
+        this.status = "unavailable";
+        this.error = null;
+        return;
+      }
       if (!res.ok) throw new Error(`GET /boids/rules: ${res.status}`);
       this.states = (await res.json()) as Record<string, boolean>;
       this.status = "ready";
@@ -38,6 +40,7 @@ export class RuleGates {
   }
 
   async toggle(kind: string): Promise<void> {
+    if (this.status === "unavailable") return;
     const previous = this.states[kind];
     const next = !previous;
     // Optimistic flip; revert on any failure.

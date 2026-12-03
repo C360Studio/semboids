@@ -37,10 +37,12 @@ describe("parseFrame", () => {
     expect(f?.boids[0]).toEqual([0, 100, 200, 1.5, -2]);
   });
 
-  it("unwraps the semstreams websocket-output data envelope", () => {
+  // spec: flock-egress / At-most-once browser broadcast
+  it("unwraps the SemEngine websocket-output data envelope, which has no id", () => {
+    // The shape output/websocket writes at v0.1.0-alpha.10 (client.go:321-327).
     const envelope = {
       type: "data",
-      id: "msg-123",
+      subject: "boids.frames",
       timestamp: 1719936000123,
       payload: bare,
     };
