@@ -1,6 +1,7 @@
 # Proposal: One Source Identity for Neighbor Snapshots and Their Clear
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:18ea7c339967
 
 Track: `quick` — modifies one existing Requirement in one capability (`graph-snapshots`); adds no Requirement, no
 surface an adopting repository can reach, no boot path, and no ack or durability change (the clear's fence, retry

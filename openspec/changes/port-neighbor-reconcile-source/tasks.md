@@ -2,8 +2,7 @@
 
 ## 1. Approval
 
-- [ ] 1.1 Owner or judge approves `proposal.md`.
-  Hold: OPEN-Q proposal awaits owner approval
+- [x] 1.1 Owner or judge approves `proposal.md`.
 
 ## 2. Implementation
 
@@ -27,7 +26,7 @@
   none; the inputs are one identity and three named transitions (shrink, empty, mismatched), with no laws or
   interacting inputs a generator would reach beyond them.
 - [ ] 2.5 `task verify` and `task test:spec` green; the PR body lists the restored tests against #24's table.
-- [ ] 2.6 Once the review record approves, comment on #28 that neighbor replacement and empty clearing are proved,
+- [ ] 2.6 Once the review record approves, comment on #30 that neighbor replacement and empty clearing are proved,
   naming the tests and the reviewed commit.
 
 ## 3. Close
