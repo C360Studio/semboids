@@ -119,8 +119,10 @@ record also carries bootstrap state (`graph/index_status.go:55`), but the Promet
 
 - A mapping test exercises each active counter with a positive sample, so a wrong name cannot pass as zero.
 - A qualification run accepts an observed zero where the signal calls for it: `load.py:174-175` requires lag 0 and
-  readiness and bootstrap 1 at admission, and a healthy run can show 0 for the rejection and poison series. (At the
-  frozen pin those sparse families were absent, recorded as `null` rather than 0, `performance/results.md`.)
+  readiness and bootstrap 1 at admission, and a healthy run can show 0 for the rejection and poison series.
+  In both stable and both churn runs at the frozen pin, all three rejection counters were absent at both endpoints.
+  The poison gauge measured zero at both endpoints in every run
+  (`performance/summaries/steady-state--target-*-cross-checks.json`).
 - A missing family is reported as missing, distinct from a present zero, in every consumer, including `sumSeries`.
 
 ### Configuration probe
