@@ -13,11 +13,12 @@ import (
 
 	"github.com/c360studio/semstreams/component"
 	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	rule "github.com/c360studio/semstreams/processor/rule"
 	"github.com/c360studio/semstreams/types"
 	natspkg "github.com/nats-io/nats.go"
+
+	"github.com/c360studio/semboids/internal/payloads"
 )
 
 // predatorRule renders the predator-flee rule (mirroring
@@ -66,8 +67,8 @@ func startRoundTrip(t *testing.T, ctx context.Context, ruleEnabled bool) <-chan 
 	tc := natsclient.NewTestClient(t, natsclient.WithE2EDefaults())
 
 	payloadReg := payloadregistry.New()
-	if err := payloadbuiltins.Register(payloadReg); err != nil {
-		t.Fatalf("register builtins: %v", err)
+	if err := payloads.Register(payloadReg); err != nil {
+		t.Fatalf("register payloads: %v", err)
 	}
 
 	registry := component.NewRegistry()

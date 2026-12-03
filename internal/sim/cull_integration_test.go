@@ -14,7 +14,6 @@ import (
 
 	"github.com/c360studio/semstreams/component"
 	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	"github.com/c360studio/semstreams/pkg/lifecycle"
 	graphingest "github.com/c360studio/semstreams/processor/graph-ingest"
@@ -23,6 +22,7 @@ import (
 	natspkg "github.com/nats-io/nats.go"
 
 	"github.com/c360studio/semboids/internal/boidgraph"
+	"github.com/c360studio/semboids/internal/payloads"
 )
 
 // cullRuleFile renders the predator-cull rule (mirroring the predator-cull
@@ -109,8 +109,8 @@ func startCullChain(
 		}))
 
 	payloadReg := payloadregistry.New()
-	if err := payloadbuiltins.Register(payloadReg); err != nil {
-		t.Fatalf("register builtins: %v", err)
+	if err := payloads.Register(payloadReg); err != nil {
+		t.Fatalf("register payloads: %v", err)
 	}
 
 	registry := component.NewRegistry()

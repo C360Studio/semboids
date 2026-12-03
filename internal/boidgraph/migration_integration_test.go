@@ -13,7 +13,6 @@ import (
 
 	"github.com/c360studio/semstreams/component"
 	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	"github.com/c360studio/semstreams/pkg/lifecycle"
 	"github.com/c360studio/semstreams/pkg/projection"
@@ -22,6 +21,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/c360studio/semboids/internal/boidgraph"
+	"github.com/c360studio/semboids/internal/payloads"
 )
 
 type migrationGraph struct {
@@ -35,11 +35,8 @@ func newMigrationGraph(t *testing.T, ctx context.Context) migrationGraph {
 	t.Helper()
 	tc := natsclient.NewTestClient(t, natsclient.WithE2EDefaults(), natsclient.WithStreams(natsclient.TestStreamConfig{Name: "ENTITY", Subjects: []string{"entity.>"}}))
 	reg := payloadregistry.New()
-	if err := payloadbuiltins.Register(reg); err != nil {
-		t.Fatal(err)
-	}
-	if err := boidgraph.RegisterPayloads(reg); err != nil {
-		t.Fatal(err)
+	if err := payloads.Register(reg); err != nil {
+		t.Fatalf("register payloads: %v", err)
 	}
 	registry := component.NewRegistry()
 	if err := graphingest.Register(registry); err != nil {

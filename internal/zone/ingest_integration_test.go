@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/c360studio/semstreams/component"
+	"github.com/c360studio/semstreams/message"
 	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	graphingest "github.com/c360studio/semstreams/processor/graph-ingest"
 	"github.com/c360studio/semstreams/types"
@@ -30,10 +30,11 @@ func TestZonesLandInEntityStates(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
-	// Payload registry with builtins + our zone payload, as the host wires it.
+	// Generic JSON + our zone payload; the zone package cannot import
+	// internal/payloads (import cycle), so it registers its two types directly.
 	payloadReg := payloadregistry.New()
-	if err := payloadbuiltins.Register(payloadReg); err != nil {
-		t.Fatalf("register builtins: %v", err)
+	if err := message.RegisterPayloads(payloadReg); err != nil {
+		t.Fatalf("register generic JSON payloads: %v", err)
 	}
 	if err := RegisterPayloads(payloadReg); err != nil {
 		t.Fatalf("register zone payloads: %v", err)

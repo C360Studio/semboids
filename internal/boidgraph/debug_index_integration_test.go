@@ -4,18 +4,18 @@ package boidgraph_test
 
 import (
 	"context"
-	"github.com/c360studio/semboids/internal/boidgraph"
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/c360studio/semstreams/component"
 	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	graphclustering "github.com/c360studio/semstreams/processor/graph-clustering"
 	graphindex "github.com/c360studio/semstreams/processor/graph-index"
 	graphingest "github.com/c360studio/semstreams/processor/graph-ingest"
-	"log/slog"
+
+	"github.com/c360studio/semboids/internal/payloads"
 )
 
 // TestDebugDumpOutgoingIndex is a diagnostic (not a spec assertion): publish
@@ -31,9 +31,8 @@ func TestDebugDumpOutgoingIndex(t *testing.T) {
 	defer cancel()
 
 	payloadReg := payloadregistry.New()
-	_ = payloadbuiltins.Register(payloadReg)
-	if err := boidgraph.RegisterPayloads(payloadReg); err != nil {
-		t.Fatal(err)
+	if err := payloads.Register(payloadReg); err != nil {
+		t.Fatalf("register payloads: %v", err)
 	}
 	registry := component.NewRegistry()
 	_ = graphingest.Register(registry)

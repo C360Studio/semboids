@@ -13,13 +13,13 @@ import (
 	"github.com/c360studio/semstreams/component"
 	"github.com/c360studio/semstreams/message"
 	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	"github.com/c360studio/semstreams/pkg/projection"
 	graphindex "github.com/c360studio/semstreams/processor/graph-index"
 	graphingest "github.com/c360studio/semstreams/processor/graph-ingest"
 
 	"github.com/c360studio/semboids/internal/boidgraph"
+	"github.com/c360studio/semboids/internal/payloads"
 )
 
 // TestNeighborEmptyGate is a durable substrate-contract guard for the
@@ -44,6 +44,8 @@ import (
 // The publish here is deliberately the RAW stream path (PublishToStreamWithAck),
 // bypassing Publisher.clearNeighbors, so it measures the substrate's merge
 // semantics alone.
+//
+// spec: graph-snapshots / Neighbor sets replace on each snapshot
 func TestNeighborEmptyGate(t *testing.T) {
 	tc := natsclient.NewTestClient(t,
 		natsclient.WithE2EDefaults(),
@@ -54,11 +56,8 @@ func TestNeighborEmptyGate(t *testing.T) {
 	defer cancel()
 
 	payloadReg := payloadregistry.New()
-	if err := payloadbuiltins.Register(payloadReg); err != nil {
-		t.Fatalf("register builtins: %v", err)
-	}
-	if err := boidgraph.RegisterPayloads(payloadReg); err != nil {
-		t.Fatalf("register boid payloads: %v", err)
+	if err := payloads.Register(payloadReg); err != nil {
+		t.Fatalf("register payloads: %v", err)
 	}
 
 	registry := component.NewRegistry()
