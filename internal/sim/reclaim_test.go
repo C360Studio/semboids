@@ -11,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semengine/metric"
+	"github.com/c360studio/semengine/pkg/errs"
+	natspkg "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/prometheus/client_golang/prometheus"
-	dto "github.com/prometheus/client_model/go"
 
 	"github.com/c360studio/semboids/internal/boidgraph"
 )
@@ -352,13 +354,128 @@ func TestReclaimGaugeTracksQueueUnderInterleaving(t *testing.T) {
 			if got := len(q.list()); got != tc.wantLen {
 				t.Fatalf("queue size = %d, want %d", got, tc.wantLen)
 			}
-			var m dto.Metric
-			if err := gauge.Write(&m); err != nil {
-				t.Fatal(err)
-			}
-			if got := m.GetGauge().GetValue(); got != float64(tc.wantLen) {
+			if got := metricValue(t, gauge); got != float64(tc.wantLen) {
 				t.Fatalf("pending gauge = %v, want %d", got, tc.wantLen)
 			}
 		})
+	}
+}
+
+// scriptedApplied answers successive appliedSequence requests from a script
+// and counts the requests it saw.
+type scriptedApplied struct {
+	mu      sync.Mutex
+	script  []appliedReply
+	answers int
+}
+
+type appliedReply struct {
+	data []byte
+	err  error
+}
+
+func (s *scriptedApplied) RequestClassified(context.Context, string, []byte, time.Duration) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := s.script[s.answers]
+	s.answers++
+	return r.data, r.err
+}
+
+func (s *scriptedApplied) asked() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.answers
+}
+
+// fenceRigUnit is a Component holding only the cull fence's parts, with
+// registered lifecycle metrics, a fake marker publish and the delete spy.
+func fenceRigUnit(t *testing.T, markers *fakeMarkers, applied appliedRequester) (*Component, *fakeReclaimer) {
+	t.Helper()
+	m := newLifecycleMetrics(metric.NewMetricsRegistry())
+	reclaimer := &fakeReclaimer{revision: 42}
+	c := &Component{
+		logger: slog.Default(), metrics: m, fencer: &fakeFencer{log: markers.log}, markers: markers,
+		applied: applied, reclaimer: reclaimer, drainPool: newDrainPool(1),
+		reclaims: newReclaimQueue(m.reclaimsPending()),
+	}
+	return c, reclaimer
+}
+
+// Correct (finding 3 ruling, option A): one reclaim enqueued through the
+// normal path. Two "not reached" answers (one fixture covers a missing
+// record, a lower sequence and another generation, which SemEngine answers
+// alike) hold it: pending 1, errors 0, deletes 0. A failed request, a
+// classified server error and an undecodable reply each hold it and add one
+// error. A "reached" answer then releases it: pending 0, no further error,
+// exactly one fenced delete for the boid. Wrong: counting a false answer as
+// an error, deleting on any answer but reached, or a gauge that counts polls.
+//
+// spec: boid-lifecycle / Reclamation waits until no queued snapshot can recreate the boid
+func TestFenceMetricsFollowTheReadOutcome(t *testing.T) {
+	notReached := appliedReply{data: []byte(`{"reached":false}`)}
+	applied := &scriptedApplied{script: []appliedReply{
+		notReached, notReached,
+		{err: natspkg.ErrNoResponders},
+		{err: errs.WrapTransient(errors.New("read applied-sequence record"), "graph-ingest", "appliedSequence", "read")},
+		{data: []byte(`not json`)},
+		{data: []byte(`{"reached":true}`)},
+	}}
+	markers := &fakeMarkers{log: &fenceLog{}, ack: &jetstream.PubAck{Stream: "ENTITY", Sequence: 10}}
+	c, reclaimer := fenceRigUnit(t, markers, applied)
+	c.fenceReclaim(context.Background(), 7, 1, boid7)
+
+	poll := func(step string, wantPending, wantErrors float64, wantDeletes int) {
+		t.Helper()
+		c.pollReclaims(context.Background())
+		c.drainPool.wait()
+		if got := metricValue(t, c.metrics.pending); got != wantPending {
+			t.Fatalf("%s: pending gauge = %v, want %v", step, got, wantPending)
+		}
+		if got := metricValue(t, c.metrics.fenceErrors); got != wantErrors {
+			t.Fatalf("%s: fence errors = %v, want %v", step, got, wantErrors)
+		}
+		if got := len(reclaimer.deleted); got != wantDeletes {
+			t.Fatalf("%s: deletes = %d, want %d", step, got, wantDeletes)
+		}
+	}
+	poll("first not reached", 1, 0, 0)
+	poll("second not reached", 1, 0, 0)
+	poll("request failure", 1, 1, 0)
+	poll("classified server error", 1, 2, 0)
+	poll("undecodable reply", 1, 3, 0)
+	poll("reached", 0, 3, 1)
+	if d := reclaimer.deleted[0]; d.EntityID != boid7 || d.ExpectedRevision != 42 {
+		t.Fatalf("delete = %+v, want boid 7 at revision 42", d)
+	}
+	if applied.asked() != 6 {
+		t.Fatalf("reads = %d, want 6", applied.asked())
+	}
+}
+
+// Correct (finding 3 ruling): a failed marker publish holds the boid
+// (pending 1) and counts one error; polling it then makes no read, issues no
+// delete and adds no error. Wrong: retrying the read, counting the hold on
+// every poll, or releasing it.
+//
+// spec: boid-lifecycle / Reclamation waits until no queued snapshot can recreate the boid
+func TestFenceMetricsOnMarkerPublishFailure(t *testing.T) {
+	applied := &scriptedApplied{}
+	markers := &fakeMarkers{log: &fenceLog{}, err: errors.New("stream unavailable")}
+	c, reclaimer := fenceRigUnit(t, markers, applied)
+	c.fenceReclaim(context.Background(), 7, 1, boid7)
+
+	for _, step := range []string{"after publish failure", "after a poll"} {
+		if got := metricValue(t, c.metrics.pending); got != 1 {
+			t.Fatalf("%s: pending gauge = %v, want 1", step, got)
+		}
+		if got := metricValue(t, c.metrics.fenceErrors); got != 1 {
+			t.Fatalf("%s: fence errors = %v, want 1", step, got)
+		}
+		if applied.asked() != 0 || len(reclaimer.deleted) != 0 {
+			t.Fatalf("%s: reads = %d deletes = %d, want 0 and 0", step, applied.asked(), len(reclaimer.deleted))
+		}
+		c.pollReclaims(context.Background())
+		c.drainPool.wait()
 	}
 }

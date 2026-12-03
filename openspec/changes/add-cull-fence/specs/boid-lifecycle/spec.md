@@ -35,7 +35,11 @@ take its stream sequence as the fence, and SHALL NOT delete the boid until graph
 supported applied-sequence read reports that boid applied through the fence
 in the current stream generation. Any doubt SHALL keep the boid pending.
 Polling SHALL run off the physics loop, with no deadline, and the fence
-SHALL NOT be persisted.
+SHALL NOT be persisted. The supported read answers "not reached" alike for a
+missing record, a sequence below the fence and another generation, so the
+sim SHALL hold all three without counting them as errors; a supported
+missing-versus-pending distinction is requested as C360Studio/semengine#867
+and is not required here.
 
 #### Scenario: A snapshot queued ahead of the fence is applied before the delete
 - **GIVEN** a pre-cull snapshot delivered to graph-ingest and queued on the
@@ -66,11 +70,19 @@ SHALL NOT be persisted.
 - **THEN** they stay in ENTITY_STATES with `phase = culled`, the pending
   gauge counts them, and none is deleted until its fence is recorded applied
 
-#### Scenario: A failed applied-sequence read never deletes
+#### Scenario: A not-reached answer holds the boid without an error
 - **GIVEN** a pending reclaim
-- **WHEN** the applied-sequence read fails or finds nothing for the boid
-- **THEN** the boid stays pending and the failure is counted, and the
-  pending gauge still includes it
+- **WHEN** graph-ingest answers the applied-sequence read with "not
+  reached", including when it holds no record for the boid
+- **THEN** the boid stays pending, the pending gauge counts it once across
+  repeated polls, no delete is issued, and no fence error is counted
+
+#### Scenario: A failed applied-sequence read holds the boid and counts the error
+- **GIVEN** a pending reclaim
+- **WHEN** the applied-sequence request fails, returns a classified server
+  error, or returns a reply that cannot be decoded
+- **THEN** the boid stays pending in the gauge, no delete is issued, and one
+  fence error is counted for that failed attempt
 
 #### Scenario: A retained culled boid is fenced after restart
 - **GIVEN** a culled boid retained in ENTITY_STATES across a restart, either

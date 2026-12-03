@@ -22,8 +22,9 @@
   lifecycle facts; its payload registration lands wherever #22 puts payload registration) with `PublishToStreamWithAck` and keep its stream sequence F; hold `(F, entityID)` until
   graph-ingest's supported read (C360Studio/semengine#863) reports the boid applied through F in the current
   generation, never by decoding `GRAPH_INGEST_APPLIED_SEQ`; then submit today's `deleteEntity`
-  (`lifecycle.go:174-217`) unchanged. One waiter polls every 250 ms only while entries are pending; a missing key,
-  read error or publish error holds and is counted. Add the `boids_lifecycle_reclaims_pending` gauge. Check: table
+  (`lifecycle.go:174-217`) unchanged. One waiter polls every 250 ms only while entries are pending; a "not reached"
+  answer (a missing record included) holds and is gauged without an error, and a failed read or publish holds and
+  counts one error per failed attempt (finding 3 ruling, #37, 2026-12-03). Add the `boids_lifecycle_reclaims_pending` gauge. Check: table
   test over fakes with literals (F = 10: applied 9 holds, 10 and 11 release, other generation holds; not-found, read
   error and publish error hold); mutation check on the comparison reports `detection`; the physics loop gains no call
   (`internal/sim/component.go:575-640` unchanged). Blocked until semengine#863 ships in the port's pin.
@@ -33,9 +34,10 @@
   F itself, so "applied 9 holds, 10 and 11 release, other generation holds" is SemEngine's tested answer
   (`processor/graph-ingest/applied_sequence.go`); the unit table pins what SemBoids owns: the request carries
   (entity, stream, F = 10) exactly, only `reached: true` releases, and not reached, a read error, an undecodable
-  reply and a failed publish hold. Deviation: the verb answers "nothing recorded" and "not yet applied" alike
-  (`reached: false`), so a missing record is held and gauged but cannot be counted apart; failed reads and publishes
-  are counted. Mutants (release on not reached, ask F+1, ask an unpublished marker, publish before the fence, record
+  reply and a failed publish hold. The verb answers a missing record, a sequence below F and another generation alike
+  (`reached: false`); per the finding 3 ruling these hold and are gauged without an error, while failed requests,
+  classified server errors, undecodable replies and failed marker publishes count one error each; a supported
+  missing-versus-pending distinction is requested as C360Studio/semengine#867 (not a prerequisite). Mutants (release on not reached, ask F+1, ask an unpublished marker, publish before the fence, record
   F-1) all report `detection`.
 - [x] 2.3 Rewrite `TestReclaimedBoidRejectsDelayedPreCullSnapshot` (D4). Premise: it publishes the held bytes after
   the delete (`internal/boidgraph/reclamation_qualification_test.go:46-50`). Run graph-ingest with two lanes,
@@ -95,9 +97,11 @@
   old process-lifetime exclusion fails the new schedule. The prune loop alone is memory-only (equivalent mutant).
 - [x] 5.2 Finding 2: the pending gauge is set inside `reclaimQueue`'s lock. `TestReclaimGaugeTracksQueueUnderInterleaving`
   pauses one writer inside a real gauge's Set; mutants setting the gauge after unlock (add, remove) report `detection`.
-- [ ] 5.3 Finding 3: "nothing recorded" is held and gauged but not counted as a failure, against the scenario "A
-  failed applied-sequence read never deletes". The delete stays fail-closed.
-  Hold: OPEN-Q the coordinator sent finding 3 to a judge; fold in the relayed ruling.
+- [x] 5.3 Finding 3, ruled option A (judge, #37 issuecomment-7387984550): the boid-lifecycle scenario splits into a
+  "not reached" answer (held, gauged once, no delete, no error) and a failed read (held, no delete, one error per
+  attempt); metrics and the fail-closed delete are unchanged. `TestFenceMetricsFollowTheReadOutcome` and
+  `TestFenceMetricsOnMarkerPublishFailure` drive the ruling's sequences with registered metrics and the delete spy.
+  Follow-up filed as C360Studio/semengine#867; proposal.md and design.md unchanged (no re-approval, per the ruling).
 - [x] 5.4 Finding 4: the late-delivery schedule judges the outcome (delete succeeded, boid absent) before the
   late-path log classifies the attempt. Overlays releasing without waiting fail attempt 1 as "recreated", with
   the log present and with the log capture dropped.
