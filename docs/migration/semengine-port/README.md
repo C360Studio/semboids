@@ -43,7 +43,7 @@ unless the row says otherwise. File:line references are to SemEngine at the tag;
 | 3 | `graph` | `EntityState`, `ExactEntity`, `UnmarshalEntityState` | Changed | `UnmarshalEntityState(key, data, entity)` takes the key (`graph/entity_predicate_contract.go:288`); `EntityState.Version` removed (`graph/types.go:23`); `ExactEntity.KVRevision` JSON tag `kvRevision` → `kv_revision` (`graph/exact_entity.go:17`) | `internal/api/graphstream_decode.go:32`; `Version` in `internal/boidgraph/neighbor_empty_verify_test.go:155`, `snapshot_integration_test.go:148` (masked in the compile by fixture errors) | #24 |
 | 4 | `graph/clustering` | `Community`(t), `NewLPADetector`(t) | Changed | `NewLPADetector` removed; `Community.Members` → `MemberCount` (`graph/clustering/types.go:26`) | `internal/boidgraph/lpa_unit_test.go:89,158`, `clustering_spike_integration_test.go:253` | #27 |
 | 5 | `message` | `NewBaseMessage`, `NewGenericJSON`, `Triple`, `Type`, `NewDecoder`(t) | Compatible | `Triple.IsExpired` removed; SemBoids does not call it | — | — |
-| 6 | `metric` | `MetricsRegistry`, `NewMetricsRegistry` | Changed | `RegisterCounter`, `RegisterGauge`, `RegisterHistogram` and the `*Vec` forms removed; use `metric.RegisterOrGet[C]` (`metric/registry.go:29`). Substrate metrics are renamed `semengine_*`, which breaks SemBoids' metric consumers silently (see *Metric consumers* below) | `internal/boidgraph/metrics.go:47-150`; `internal/api/graphstream_metrics.go:44,52`; `internal/sim/lifecycle.go:350-358`; consumers `cmd/sweep/main.go:466,476`, `scripts/qualification/load.py:26-37,174` | #24 (registration), #30 (consumer mapping) |
+| 6 | `metric` | `MetricsRegistry`, `NewMetricsRegistry` | Changed | `RegisterCounter`, `RegisterGauge`, `RegisterHistogram` and the `*Vec` forms removed; use `metric.RegisterOrGet[C]` (`metric/registry.go:29`). Substrate metrics are renamed `semengine_*`, which breaks SemBoids' metric consumers silently (see *Metric consumers* below) | `internal/boidgraph/metrics.go:47-150`; `internal/api/graphstream_metrics.go:44,52`; `internal/sim/lifecycle.go:350-358`; consumers `cmd/sweep/main.go`, `scripts/qualification/{load,analyze,operations,test_review_guards}.py` (lines under *Metric consumers*) | #24 (registration), #30 (consumer mapping) |
 | 7 | `natsclient` | `Client`, `NewClient`, `ClientOption`, `WithMetrics`, `Subscription`; test: `NewTestClient`, `TestClient`, `WithE2EDefaults`, `WithStreams`, `TestStreamConfig` | Changed | All five test helpers removed; SemEngine's broker fixture is internal (`internal/harness/natsfixture`). Production methods SemBoids calls all compile; removed `Client` methods (`Request*`, `PublishToStreamAsync*`, `OnHealthChange`, …) are not called | 12 test files (not 23 as #21 estimated) | #21 |
 | 8 | `output/websocket` | `Register` | Changed (config) | `Register` unchanged (`output/websocket/websocket.go:125`); `delivery_mode` is refused (`output/websocket/config.go:29`) | `configs/flock.json:240` | #25 |
 | 9 | `payloadbuiltins` | `Register` | **Absent** | Aggregator not ported. Per-package calls exist at **both** pins, so #22 can land on `main`: `message.RegisterPayloads` (pin `message/generic_json.go:28`; tag `:33`), `lifecycle.RegisterPayloads` (pin `pkg/lifecycle/harness_entity.go:65`; tag `:67`), `inference.RegisterPayloads` (`graph/inference/container_entity.go:62` at both). The pin aggregator also registers agentic, gated-DAG, objectstore and governance payloads, which SemBoids never decodes | `cmd/semboids/main.go:173`; 9 test files (not 19 as #22 estimated) | #22 |
@@ -85,20 +85,43 @@ Each of these passes the compiler. #24 must change them deliberately, and its re
 
 ### Metric consumers that lose measurements silently
 
-SemStreams-named substrate series do not exist at the tag. Two SemBoids consumers read them by exact name:
+None of the substrate series SemBoids' measurement tools read keeps its SemStreams name at the tag: the namespace
+is `semengine`. Each consumer below matches families by exact name, so it records nothing and raises no error:
 
-- **`cmd/sweep/main.go:466,476`** reads `semstreams_datamanager_entities_updated_total`,
-  `semstreams_graph_ingest_*_rejections_total` and `semstreams_graph_index_events_processed_total`. `sumSeries`
-  (`:289`) returns 0 for an absent family, so a working graph reports zero ingest and index throughput.
-- **`scripts/qualification/load.py:26-37`** maps the same names plus `semstreams_websocket_*`, and its admission
-  check at `:174` expects `semstreams_{graph_ingest,graph_index}_{bootstrap_complete,readiness,lag}`.
+- `cmd/sweep/main.go:417,442,448,466-476`. `sumSeries` (`:289`) returns 0 for an absent family, so a working graph
+  reports zero ingest and index throughput.
+- `scripts/qualification/load.py:26-37` (counter map) and `:174-175` (admission readiness check).
+- `scripts/qualification/analyze.py:131-132`, `scripts/qualification/operations.py:133` and
+  `scripts/qualification/test_review_guards.py:89,95`.
 
-At the tag the counters are `semengine_datamanager_entities_updated_total`
-(`processor/graph-ingest/metrics.go:11-13`) and `semengine_graph_index_events_processed_total`
-(`processor/graph-index/metrics.go:12,28-30,47`). A name search over `processor/` finds no `readiness`, `lag` or
-`bootstrap_complete` metric family at the tag; bootstrap state is in the `GRAPH_STATUS` record
-(`graph/index_status.go:55`). **#30 owns the counter and readiness mapping** for both consumers: each mapped series
-shows nonzero samples in each arm, and an absent family is reported as missing, never as a measured zero.
+Name map at the tag. Each SemEngine family was found by its declaration and registration; a renamed family is not
+proof that its meaning is unchanged.
+
+| SemStreams family read | SemEngine family at alpha.10 | Declared / registered |
+| --- | --- | --- |
+| `semstreams_datamanager_entities_updated_total` | `semengine_datamanager_entities_updated_total` | `processor/graph-ingest/metrics.go:11-13`, `:301` |
+| `semstreams_graph_ingest_mutation_rejections_total` | `semengine_graph_ingest_mutation_rejections_total` | `processor/graph-ingest/metrics.go:48-50`, `:307` |
+| `semstreams_graph_ingest_predicate_contract_rejections_total` | `semengine_graph_ingest_predicate_contract_rejections_total` | `processor/graph-ingest/metrics.go:70`, `:316` |
+| `semstreams_graph_ingest_entity_state_contract_rejections_total` | `semengine_graph_ingest_entity_state_contract_rejections_total` | `processor/graph-ingest/metrics.go:80`, `:319` |
+| `semstreams_graph_ingest_poisoned_entities` | `semengine_graph_ingest_poisoned_entities` | `processor/graph-ingest/poison_inventory.go:65-67`, `metrics.go:352` |
+| `semstreams_graph_index_events_processed_total` | `semengine_graph_index_events_processed_total` | `processor/graph-index/metrics.go:12,28-30,47` |
+| `semstreams_graph_index_kv_operations_total` | `semengine_graph_index_kv_operations_total` (labels `operation`, `kv_bucket`) | `processor/graph-index/metrics.go:49`, `:70` |
+| `semstreams_jetstream_consumer_pending_messages` | `semengine_jetstream_consumer_pending_messages` | `natsclient/jetstream_metrics.go:85-87` |
+| `semstreams_websocket_{messages_received,messages_sent,errors}_total` | `semengine_websocket_{messages_received,messages_sent,errors}_total`, each with a `listener` label | `output/websocket/websocket.go:27`, `metrics.go:62,64,83` |
+| `semstreams_{graph_ingest,graph_index}_{bootstrap_complete,readiness,lag}` | `semengine_{graph_ingest,graph_index}_{bootstrap_complete,readiness,lag}` | `graph/readiness/gauges.go:33,41-59`; graph-ingest registers at `processor/graph-ingest/metrics.go:293-294`; graph-index through its follower (`processor/graph-index/component.go:245-248` → `graph/follower/follower.go:209-210`) |
+
+SemEngine's own test `TestGauges_FullyQualifiedNamesPreserveTheWireContract` (`./graph/readiness`) gathers the
+registry and asserts the six readiness names; it passed on an archive of the tag for this ledger. The `GRAPH_STATUS`
+record also carries bootstrap state (`graph/index_status.go:55`), but the Prometheus gauges are the direct mapping
+`load.py`'s admission check already expects.
+
+**#30 owns this mapping** for every consumer above. Its acceptance:
+
+- A mapping test exercises each active counter with a positive sample, so a wrong name cannot pass as zero.
+- A qualification run accepts an observed zero where the signal calls for it: `load.py:174-175` requires lag 0 and
+  readiness and bootstrap 1 at admission, and a healthy run can show 0 for the rejection and poison series. (At the
+  frozen pin those sparse families were absent, recorded as `null` rather than 0, `performance/results.md`.)
+- A missing family is reported as missing, distinct from a present zero, in every consumer, including `sumSeries`.
 
 ### Configuration probe
 
