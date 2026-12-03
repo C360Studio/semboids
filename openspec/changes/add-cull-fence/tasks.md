@@ -27,6 +27,7 @@
   test over fakes with literals (F = 10: applied 9 holds, 10 and 11 release, other generation holds; not-found, read
   error and publish error hold); mutation check on the comparison reports `detection`; the physics loop gains no call
   (`internal/sim/component.go:575-640` unchanged). Blocked until semengine#863 ships in the port's pin.
+  Hold: BLOCKED C360Studio/semengine#863 is open; the port's pin is v0.1.0-alpha.10 (checked 2026-12-03). Gates 2.3.
 - [ ] 2.3 Rewrite `TestReclaimedBoidRejectsDelayedPreCullSnapshot` (D4). Premise: it publishes the held bytes after
   the delete (`internal/boidgraph/reclamation_qualification_test.go:46-50`). Run graph-ingest with two lanes,
   `max_deliver` 1 and a short `ack_wait`, and verify four schedules independently, each asserting its precondition
