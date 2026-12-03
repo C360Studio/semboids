@@ -14,9 +14,13 @@ Approving accepts the recommended option of each decision unless you name anothe
   development broker and its old data are never touched.
 - The comparison repeats the earlier method run for run (two interleaved old/new pairs each of the steady and the
   churn load, zone steering on in churn), and adds three cold starts at full load per build for the startup hold.
-- SemEngine counts as slower only when both new runs fall below both old runs with no overlap, or when a hard floor
-  fails (physics rate, identical flock state, keeping up under churn, no worse browser delivery); the report gives
-  each pair's direction and ratio, and any worse browser disconnect behavior is investigated even if it passes.
+- For each throughput and latency measure, the report gives both new-to-old ratios and which way each pair moved:
+  lower throughput is worse, higher latency is worse. When both pairs worsen but the old and new runs overlap, it
+  says "both pairs worsened"; it says "both new runs worse than both old" only when the two ranges separate in the
+  worse direction. A failed floor (physics rate, keeping up under churn, no worse browser delivery) is reported on
+  its own, and a flock-state mismatch between old and new is a correctness failure, not slowness. Any worse browser
+  disconnect behavior is investigated even if it passes, and a missing required observation leaves the result
+  unproved.
 - The two SemEngine defects already filed (rule records growing under churn, #836; a missing applied-sequence
   record held silently, #867) are holds even if the runs show no effect: #30 cannot close until each is closed
   upstream or you waive it by number. A slow index after a warm restart (#765) becomes a hold only if reproduced.
