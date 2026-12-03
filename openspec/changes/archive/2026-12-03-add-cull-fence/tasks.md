@@ -75,7 +75,7 @@
 ## 3. Verification and close
 
 - [x] 3.1 `task spec:check` passes on this change.
-- [ ] 3.2 Archive this change in #37's pull request once section 2 is done and its review record approves; this
+- [x] 3.2 Archive this change in #37's pull request once section 2 is done and its review record approves; this
   design PR merges it unarchived, because archiving now would write unbuilt behavior into `openspec/specs/` (Q1).
 
 ## 4. Review round 1 (PR #43, codex gpt-6.2-astra high, REQUEST CHANGES at 7b433c0)
