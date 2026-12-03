@@ -30,11 +30,12 @@ SHALL be surfaced via log and metric.
 
 ### Requirement: Reclamation waits until no queued snapshot can recreate the boid
 After the snapshot publisher confirms it will not publish a culled boid
-again, the sim SHALL take the ENTITY stream's last sequence as the boid's
-fence and SHALL NOT delete the boid until graph-ingest's durable consumer,
-named by sim configuration, reports an acknowledgement floor at or above it.
-The floor SHALL be polled off the physics loop only while reclaims are
-pending, with no deadline, and SHALL NOT be persisted.
+again, the sim SHALL publish one fence snapshot of the boid, take its stream
+sequence as the fence, and SHALL NOT delete the boid until graph-ingest's
+applied-sequence record for that boid and the ENTITY stream is at or above
+it. Any doubt (missing record, read or publish error) SHALL keep the boid
+pending. Polling SHALL run off the physics loop, with no deadline, and the
+fence SHALL NOT be persisted.
 
 #### Scenario: A pre-cull snapshot already in the stream cannot recreate the boid
 - **GIVEN** a boid whose pre-cull snapshot has been accepted by the ENTITY
@@ -43,15 +44,23 @@ pending, with no deadline, and SHALL NOT be persisted.
 - **THEN** no delete is issued while that snapshot is unapplied, and once it
   is applied the boid is deleted and stays absent after graph-ingest drains
 
+#### Scenario: A snapshot held past its final delivery cannot recreate the boid
+- **GIVEN** a pre-cull snapshot delivered to graph-ingest and still queued
+  on the boid's lane when its final ack wait expires, while other lanes
+  advance the consumer's acknowledgement floor past it
+- **WHEN** the boid is culled and reclaimed
+- **THEN** the delete waits until the fence snapshot is recorded as applied,
+  and the held snapshot cannot write the boid back afterwards
+
 #### Scenario: Backlog delays reclamation visibly
-- **GIVEN** graph-ingest's consumer far behind the fence
+- **GIVEN** graph-ingest far behind the fence
 - **WHEN** boids are culled
 - **THEN** they stay in ENTITY_STATES with `phase = culled`, the pending
-  gauge counts them, and none is deleted until the floor passes its fence
+  gauge counts them, and none is deleted until its fence is recorded applied
 
-#### Scenario: A failed floor read never deletes
+#### Scenario: A failed applied-sequence read never deletes
 - **GIVEN** a pending reclaim
-- **WHEN** reading the consumer's acknowledgement floor fails
+- **WHEN** reading the boid's applied-sequence record fails or finds none
 - **THEN** the boid stays pending and the failure is counted, and the
   pending gauge still includes it
 
@@ -59,5 +68,5 @@ pending, with no deadline, and SHALL NOT be persisted.
 - **GIVEN** a culled boid retained in ENTITY_STATES across a restart, and
   snapshots of it from before and after the restart in the stream
 - **WHEN** the cull watcher's initial sync observes it
-- **THEN** its delete waits for a fence read after the new publisher confirms
-  the exclusion, covering both sets of snapshots
+- **THEN** its delete waits for a fence snapshot published after the new
+  publisher confirms the exclusion, covering both sets of snapshots

@@ -1,8 +1,7 @@
 # Design: A Culled Boid Stays Deleted
 
-Drafted by claude (opus, high) as the developer run on #23, read at `1fbc86a` against the frozen pin
-(semstreams `8b99efe9`, nats.go v1.52.0). Track: `design` (adds spec Requirements, touches two capabilities, and
-changes durability/ack-ordered behavior).
+Drafted by claude (opus, high) as the developer run on #23, read at `1fbc86a` against the frozen pin (semstreams
+`8b99efe9`). Track: `design` (adds Requirements, touches two capabilities, changes durability/ack ordering).
 
 ## Context
 
@@ -14,79 +13,91 @@ changes durability/ack-ordered behavior).
   (`component.go:341-358`) into a capacity-2 channel (`internal/boidgraph/publisher.go:87,94-103`), and the publisher
   joins one whole-snapshot batch before the next (`publisher.go:121-130,142-170`). So at a cull up to two queued
   snapshots and one in-flight batch can still carry the boid, and an acked batch may sit unapplied in the stream.
-- graph-ingest acks a stream message only after the entity write and its redelivery-guard stamp
-  (`processor/graph-ingest/keyed_ingest.go:167,222`), Terms invalid input, Naks transient failures, and serialises
-  work per entity ID on one lane (`keyed_ingest.go:97`), so a redelivery cannot overtake its own first delivery.
-- Its durable consumer is named `graph-ingest-<subject>` (`processor/graph-ingest/component.go:1499-1502`); in the
-  SemBoids flow and test fixture it is `graph-ingest-entity-wildcard`
-  (`internal/boidgraph/reclamation_qualification_test.go:57`).
-- semengine#18 records why "caught up" cannot prove every input applied: max-delivered messages leave the pending
-  counts and AckFloor can jump past them. A max-delivered or Termed message was never applied, which is all this
-  fence needs; it does not need "every input applied", only "nothing carrying this boid applies after the delete".
-- The retained qualifier publishes the held bytes after the delete succeeds
-  (`reclamation_qualification_test.go:46-50`): a fresh stream message the app never sends once it has fenced.
-- nats.go v1.52.0 exposes consumer AckFloor (`jetstream/consumer_config.go:45-47`) and `PauseConsumer`
-  (`jetstream/jetstream.go:210-211`, server ≥ 2.11; the dev broker is `nats:2.12-alpine`).
+- graph-ingest submits each delivery, from one consume callback, to a lane chosen by entity ID
+  (`processor/graph-ingest/keyed_ingest.go:97`); a lane is a buffered channel drained by one goroutine
+  (`pkg/dispatch/keyed_pool.go:184,293`), so deliveries for one boid are handled in arrival order, one at a time.
+- On that lane, before any write, a delivery whose stream sequence is not above the last sequence applied to that
+  entity from that stream is acked and dropped (`keyed_ingest.go:144-160,261-282`). After a successful write the lane
+  stamps that sequence in the durable `GRAPH_INGEST_APPLIED_SEQ` bucket, then in memory, then acks
+  (`keyed_ingest.go:167,212-222`). The bucket has no TTL (`processor/graph-ingest/component.go:1233-1243`) and no
+  delete path touches it (its only writers are `keyed_ingest.go:212,220`).
+- JetStream can drop a message from pending when its final delivery's ack wait expires while a lane still holds it,
+  and its ack floor can then pass it (judge ruling on PR #43, 2026-12-03T00:27:39Z; semengine#18). So the ack floor
+  cannot prove that a held write will not land later. An applied-sequence stamp can: it is written by the same lane
+  that would perform the held write, after every delivery queued ahead of it.
+- The retained qualifier publishes the held bytes after the delete (`reclamation_qualification_test.go:46-50`).
+- `PublishToStreamWithAck` returns the stream sequence (semstreams `natsclient/stream.go:977-981`). The bucket name is
+  the exported `graph.BucketGraphIngestAppliedSeq` (`component.go:1239`); its value codec, an 8-byte big-endian
+  sequence keyed `<entityID>/<stream>` (`keyed_ingest.go:75-77,289-296`), is graph-ingest-internal.
 
 ## Goals / Non-Goals
 
-Goals: no snapshot handed to the stream before a reclaim recreates the boid after it; no new durable store; no
-per-tick substrate traffic. Non-goals: rejecting input published after a delete (substrate, deferred upstream).
+Goals: nothing handed to the stream before a reclaim recreates the boid after it; no new durable store; no per-tick
+substrate traffic. Non-goal: rejecting input published after a delete (substrate, deferred upstream).
 
 ## Decisions
 
 **D1. Where the fence lives.** Recommended: **(a) at the delete.** The publisher drops the boid from every snapshot
-it has not yet marshalled and confirms between batches; the reclaim then waits for the settled signal (D2) to pass
-the ENTITY stream's last sequence read after that confirmation, then runs today's fenced delete unchanged.
+it has not yet marshalled and confirms between batches; the reclaim then publishes one fence snapshot of the boid
+and waits for the release condition (D2), then runs today's fenced delete unchanged.
 Cost: a publisher exclusion set and barrier, one fence waiter. Blast radius: `internal/boidgraph/publisher.go`,
 `internal/sim/lifecycle.go`. Forecloses nothing; entity IDs and specs elsewhere are unchanged.
 (b) **In the identity**: an incarnation segment in each boid's entity ID. A late snapshot then recreates a dead ID
 rather than a live one, which still needs (a) or a sweep to remove it, and it changes the 6-part ID every pane,
 clustering and rule keys on. Forecloses stable IDs across restarts.
-(c) **Repair**: remember reclaimed IDs and delete again when one reappears. The ghost is visible until repaired, the
-memory must survive restarts (a private journal, the shape SemSource removed in its PR #223), and it cannot prove
-quiescence. Adopter seam for (a): a developer who never opens this file sees reclaims arrive later, by the ingest
-backlog; doing nothing leaves resurrection in place.
+(c) **Repair**: delete again when a reclaimed ID reappears; the ghost is visible, and the memory must survive restarts
+(a private journal, the shape SemSource removed in its PR #223). Adopter seam for (a): reclaims arrive later, by the
+ingest backlog; doing nothing leaves resurrection in place.
 
-**D2. The settled signal.** Recommended: **(a) graph-ingest's durable consumer AckFloor (stream sequence) ≥ the
-fence sequence**, read by one waiter every 250 ms only while reclaims are pending, consumer named by a sim setting
-defaulting to `graph-ingest-entity-wildcard`, stream found from the boid subject. Every message at or below the floor
-is applied, stale-dropped, Termed or max-delivered, none of which can write later (Context). A read error keeps
-waiting and is counted; it never deletes. Cost: one JetStream API call per poll. Forecloses: a second graph-ingest
-instance on the same consumer would break the per-entity lane argument.
-(b) **Minimum AckFloor across every consumer on the stream**: no name, but any stalled tool consumer blocks every
-reclaim. (c) **A fixed delay**: no guarantee under backlog.
+**D2. The release condition.** Recommended: **(a) a fence snapshot plus graph-ingest's applied sequence.** After the
+publisher confirms, the waiter publishes one more Graphable for the boid (its last published state, changing no
+lifecycle triple) with `PublishToStreamWithAck`; its stream sequence F is the fence and is above every sequence that
+can carry the boid. The boid is released when the boid's applied sequence for the ENTITY stream is ≥ F. That stamp is
+written on the boid's lane only after the fence snapshot was written, and so after every earlier delivery queued ahead
+of it, including one held past its final ack wait; any delivery of the boid that reaches the lane later has a sequence
+≤ F and is dropped before writing (Context). A missing key, a read error, a failed fence publish, or a dropped fence
+snapshot keeps the boid pending and counted until the next start re-fences it; nothing deletes on doubt. One waiter
+polls every 250 ms only while reclaims are pending. Cost: one publish per cull and one KV read per pending boid per
+poll. Forecloses: SemBoids reads a graph-ingest bucket it does not own, so the port must re-prove its codec (Q2). (b)
+**Fence snapshot visible in ENTITY_STATES and ack floor ≥ F**: reads only public facts, but if the fence write lands
+and its stamp then fails until max delivery, an older held delivery can still write after the delete. (c) **Ack floor
+≥ F, held while the `MAX_DELIVERY_EVENTS` ledger names a sequence ≤ F**: the ledger is filled asynchronously, so a
+release can read it before the advisory lands. (d) **Ack floor alone**: the judge's counterexample; rejected.
 
 **D3. Under sustained backlog.** Recommended: **(a) wait without a deadline**; the boid stays `phase=culled` in the
 graph and a `boids_lifecycle_reclaims_pending` gauge shows the queue. (b) Delete after a deadline: reopens
 resurrection exactly when the dial is being pushed. (c) Give up after a deadline: same zombie as (a), less visible.
 
-**D4. How the qualifier proves it.** Recommended: **(a) rewrite it**: apply the first snapshot, pause the consumer,
-publish the held pre-cull snapshot (stream sequence S), start the fenced reclaim, and assert that after the waiter
-has polled at least twice (synchronised on its poll counter, not a sleep) the entity still exists and no delete was
-issued; resume, then assert not-found once the consumer has no pending or ack-pending work. A negative control runs
-today's unfenced delete through the same steps and must observe the resurrection. (b) Keep the post-delete publish:
-no app-owned fence can pass it, so hold 1 could only ever be waived.
+**D4. How the qualifier proves it.** Recommended: **(a) rewrite it to hold a delivered snapshot past its final ack
+wait.** Run graph-ingest with two lanes and a one-delivery, short-ack-wait consumer; apply the boid's first snapshot;
+publish a burst for other entities whose FNV-1a lane (`pkg/dispatch/keyed_pool.go:203-215`) is the boid's, then the
+held pre-cull snapshot, so it waits queued while the other lane keeps acking. Assert the precondition: the held
+sequence appears in `MAX_DELIVERY_EVENTS` and the floor passes it; a run without it is `inconclusive`, retried. Start
+the fenced reclaim; assert no delete while the held snapshot is unapplied, then not-found once graph-ingest is idle,
+then still not-found after a second quiet period. A negative control releases on the ack floor (D2 d) in the same
+schedule and must observe the resurrection. A unit test pins the release rule with literals (F = 10: applied 9 holds,
+10 releases; missing key, read error and publish error hold). #37 runs both on the port branch. (b) Pause the consumer
+before delivery: passes with the race present (judge). (c) Keep the post-delete publish: no app-owned fence can pass
+it.
 
 ## Restart and in-flight batches
 
 Nothing new is persisted. The intent is the `phase=culled` triple already in ENTITY_STATES; on boot the watcher's
 initial sync (`lifecycle.go:124-162`) replays each retained culled boid through the same fence, so the fence covers
 both the old process's queued snapshots and the new process's re-seeded copy of that boid. A batch already handed to
-the stream when the cull lands has a sequence below the fence: the delete waits until it is applied (and is then
-deleted) or dead (never applied).
+the stream when the cull lands has a sequence below the fence: it is applied before the fence snapshot on the boid's
+lane, or dropped as stale after it. graph-ingest runs in the SemBoids process (`configs/flock.json:154-158`), and its
+applied-sequence bucket is durable, so the argument holds across a restart.
 
 ## Risks / Trade-offs
 
-- Reclaim latency grows with ingest backlog (D3); the culled boid's graph lifetime is no longer bounded by retries.
+- Reclaim latency grows with ingest backlog (D3).
 - Boot race, pre-existing and out of scope: a re-seeded boid's `Manager.Create` (`lifecycle.go:287-306`) can run after
-  its retained culled entry is reclaimed and recreate it `active`; it comes from deterministic IDs across restarts,
-  not from snapshots.
-- Residual hole: if a message's final allowed delivery is still writing when its ack wait expires, the server can
-  mark it max-delivered and move the floor past it before the write lands. Earlier deliveries are covered by the
-  per-entity lane; this one is bounded by the consumer's ack wait and is named for #37's review, not closed here.
-- The consumer name is substrate naming; the SemEngine port re-proves it under #37 and #30.
-- The stream-generation reset in semengine#15 would only delay reclaims until new sequences pass the fence.
+  its retained culled entry is reclaimed and recreate it `active` (deterministic IDs across restarts, not snapshots).
+- The applied-sequence read depends on graph-ingest internals (Q2); #37 re-proves name, key and codec on SemEngine.
+- A stream-generation reset (semengine#15) leaves an old high stamp: the boid releases at once, but the same stamp
+  makes graph-ingest drop every older-sequence delivery of it, so no write can follow the delete.
+- A second graph-ingest instance on the same consumer would break the one-lane-per-boid argument.
 
 ## Migration Plan
 
@@ -99,5 +110,9 @@ moves the passing qualifier into the ordinary integration gate, and archives the
 
 - **Q1 — ruled 2026-12-03** by a judge, codex (gpt-6.2-astra, high), on PR #43: the recommended option. #37 builds and
   first proves the fence on the port branch in milestone 2; this PR closes #23 on design acceptance and merges the
-  change unarchived; the frozen-pin baseline (#17) stays without the fence. The edit to #23's done-when is owed by
-  the owner. No questions remain open.
+  change unarchived; the frozen-pin baseline (#17) stays without the fence. #23's done-when was edited to match.
+- **Q2 (needs a ruling).** May SemBoids read graph-ingest's `GRAPH_INGEST_APPLIED_SEQ` bucket (D2 a)? semengine#18
+  calls it operational state with a private codec. Recommended: **(a) yes, read-only**, keyed and decoded as at the
+  pin, re-proved by #37 on SemEngine, with a SemEngine issue asking for a public per-entity applied-sequence read
+  filed by #37 if the port changes it. (b) No: use D2 (b) and record its stamp-failure residual on hold 1.
+  (c) No: file that SemEngine issue now and keep hold 1 open until a public read ships.

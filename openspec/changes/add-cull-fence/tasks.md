@@ -1,8 +1,8 @@
 ## 1. Approval
 
-- [ ] 1.1 Hold: OPEN-Q proposal awaits owner approval. The owner (or, under hold-my-beer, a judge) approves
-  `proposal.md` and `design.md` at the digest `task spec:queue` prints, ruling D1–D4. Q1 was ruled by a judge on
-  PR #43 (2026-12-03).
+- [ ] 1.1 Hold: OPEN-Q proposal awaits owner approval. A judge (hold-my-beer) or the owner rules design Q2, then
+  approves `proposal.md` and `design.md` at the digest `task spec:queue` prints, ruling D1–D4. Q1 was ruled on PR #43
+  (2026-12-03T00:24:24Z); the approval at `sha256:5e04ce107b7f` was declined (2026-12-03T00:27:39Z) and D2/D4 revised.
 
 ## 2. Implementation (owned by #37, on the SemEngine port branch per Q1)
 
@@ -13,18 +13,23 @@
   after that batch returns and that the next queued snapshot publishes no boid 7 (literal IDs); mutation check
   reports `detection`.
 - [ ] 2.2 Fence waiter (D2, D3). Premise: today the delete is submitted at observation (`internal/sim/lifecycle.go:
-  159-162`). After the publisher confirms, read the ENTITY stream's last sequence (stream found from
-  `boidgraph.IngestSubject`), hold `(fence, entityID)` until the named consumer's AckFloor stream sequence ≥ fence,
-  then submit today's `deleteEntity` (`lifecycle.go:174-217`) unchanged. One waiter polls every 250 ms only while
-  entries are pending; read errors are counted and never delete. Add the consumer-name setting and the
-  `boids_lifecycle_reclaims_pending` gauge. Check: table test over a fake info source with hand-written floors
-  (fence 10: floor 9 holds, floor 10 releases, floor 11 releases; read error holds); mutation check on the comparison
-  reports `detection`; the physics loop gains no call (`internal/sim/component.go:575-640` unchanged).
+  159-162`). After the publisher confirms, publish one fence Graphable for the boid (its last published state, no
+  lifecycle triple) with `PublishToStreamWithAck` and keep its stream sequence F; hold `(F, entityID)` until
+  graph-ingest's applied sequence for `<entityID>/ENTITY` in `GRAPH_INGEST_APPLIED_SEQ` is ≥ F (semstreams
+  `processor/graph-ingest/keyed_ingest.go:75-77,212,289-296`), then submit today's `deleteEntity`
+  (`lifecycle.go:174-217`) unchanged. One waiter polls every 250 ms only while entries are pending; a missing key,
+  read error or publish error holds and is counted. Add the `boids_lifecycle_reclaims_pending` gauge. Check: table
+  test over fakes with literals (F = 10: applied 9 holds, 10 and 11 release; missing key, read error and publish error
+  hold); mutation check on the comparison reports `detection`; the physics loop gains no call
+  (`internal/sim/component.go:575-640` unchanged). Re-prove bucket name, key and codec on SemEngine (Q2).
 - [ ] 2.3 Rewrite `TestReclaimedBoidRejectsDelayedPreCullSnapshot` (D4). Premise: it publishes the held bytes after
-  the delete (`internal/boidgraph/reclamation_qualification_test.go:46-50`). Pause `graph-ingest-entity-wildcard`
-  with `PauseConsumer`, publish the held snapshot, run the fenced reclaim, assert presence after two waiter polls,
-  resume, assert not-found after the consumer drains; add the unfenced negative control, which must see the
-  resurrection. Check: both pass at the branch's pin, and the test joins the ordinary integration gate.
+  the delete (`internal/boidgraph/reclamation_qualification_test.go:46-50`). Run graph-ingest with two lanes,
+  `max_deliver` 1 and a short `ack_wait`; queue the held pre-cull snapshot behind a burst on the boid's FNV-1a lane
+  (`pkg/dispatch/keyed_pool.go:203-215`) while the other lane acks; assert its sequence is in `MAX_DELIVERY_EVENTS`
+  and below the ack floor (else `inconclusive`, retried); run the fenced reclaim; assert no delete while it is
+  unapplied, not-found once graph-ingest is idle, and not-found after a second quiet period. Negative control: an
+  ack-floor release in the same schedule must observe the resurrection. Check: both pass at the port branch's pin,
+  and the test joins the ordinary integration gate.
 - [ ] 2.4 Update `reclaimRetries`' premise comment (`lifecycle.go:35-38`) and cite the new requirements from each
   new or changed test (`// spec: boid-lifecycle / Reclamation waits until no queued snapshot can recreate the boid`,
   `// spec: graph-snapshots / The publisher stops publishing a culled boid`). Check: `task test:spec`.
