@@ -91,12 +91,13 @@ deleted) or dead (never applied).
 ## Migration Plan
 
 None on main: this change is documents only and merges unarchived, so `openspec/specs/` keeps describing today's
-code. #37 implements, moves the qualifier into the ordinary integration gate, and archives the change.
+code and hold 1 stays open. #37 builds and first proves the fence on the SemEngine `v0.1.0-alpha.10` port branch,
+moves the passing qualifier into the ordinary integration gate, and archives the change after its approving review.
+#30 re-proves it and records that only the port arm carries the fence when it interprets churn measurements.
 
 ## Open Questions
 
-- **Q1 (owner ruling).** #23's done-when asks for the qualifier to pass on the frozen pin with the fence in place,
-  while the 2026-12-02 ordering on #16 has #23 only design and #37 build the fence on the port branch. Recommended:
-  **follow the later ordering**: this PR closes #23 on design acceptance and #37 proves it on SemEngine, plus a note
-  on #37 that #28 is closed and the re-proof is in #30. Alternative: #37 builds it on main against the frozen pin
-  first, so both arms of #30's comparison carry the fence, at the cost of moving #37 into milestone 1.
+- **Q1 — ruled 2026-12-03** by a judge, codex (gpt-6.2-astra, high), on PR #43: the recommended option. #37 builds and
+  first proves the fence on the port branch in milestone 2; this PR closes #23 on design acceptance and merges the
+  change unarchived; the frozen-pin baseline (#17) stays without the fence. The edit to #23's done-when is owed by
+  the owner. No questions remain open.

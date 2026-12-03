@@ -1,9 +1,10 @@
 ## 1. Approval
 
-- [ ] 1.1 Hold: OPEN-Q proposal awaits owner approval. The owner (or, under hold-my-beer, a judge) rules design Q1,
-  then approves `proposal.md` and `design.md` at the digest `task spec:queue` prints, ruling D1–D4.
+- [ ] 1.1 Hold: OPEN-Q proposal awaits owner approval. The owner (or, under hold-my-beer, a judge) approves
+  `proposal.md` and `design.md` at the digest `task spec:queue` prints, ruling D1–D4. Q1 was ruled by a judge on
+  PR #43 (2026-12-03).
 
-## 2. Implementation (owned by #37, on the branch Q1 names)
+## 2. Implementation (owned by #37, on the SemEngine port branch per Q1)
 
 - [ ] 2.1 Publisher exclusion and barrier (D1). Premise: snapshots are marshalled per boid on the publisher goroutine
   (`internal/boidgraph/publisher.go:142-159`) and consumed one at a time (`publisher.go:121-130`). Add an exclusion

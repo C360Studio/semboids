@@ -38,7 +38,7 @@ substrate state once per poll while reclaims are pending, never per tick.
 
 ## Non-goals
 
-- Implementing the fence; that is #37 (see design Open Question Q1 on where it is first proved).
+- Implementing the fence: #37 builds and first proves it on the SemEngine port branch (Q1, ruled 2026-12-03).
 - Making graph-ingest reject a snapshot that arrives after a delete: deferred upstream (semengine#18); nothing new to
   file.
 - The boot race where a re-seeded boid's create runs after its retained culled entry was reclaimed (design Risks).
