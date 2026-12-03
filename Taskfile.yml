@@ -112,8 +112,11 @@ tasks:
       - scripts/verify.sh
 
   sweep:
-    desc: "One load-dial sweep point against a running stack (HZ=<n> [WINDOW=90] [WARMUP=30] [BOIDS=200])"
+    desc: "One load-dial sweep point against a running stack (HZ=<n> [WINDOW=90] [WARMUP=30] [BOIDS=200]); fails nonzero on an invalid (physics-starved) window — run `task -x sweep` to get the binary's status 3"
     requires:
       vars: [HZ]
     cmds:
-      - go run ./cmd/sweep -hz {{.HZ}} -window {{.WINDOW | default "90"}}s -warmup {{.WARMUP | default "30"}}s -boids {{.BOIDS | default "200"}} -json
+      # Run the built binary, not `go run` (which turns any child failure into
+      # status 1), so `task -x sweep` passes the sweep's status 3 through.
+      - go build -o cmd/sweep/sweep ./cmd/sweep
+      - ./cmd/sweep/sweep -hz {{.HZ}} -window {{.WINDOW | default "90"}}s -warmup {{.WARMUP | default "30"}}s -boids {{.BOIDS | default "200"}} -json

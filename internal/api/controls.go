@@ -16,7 +16,7 @@ type SimControl interface {
 	SetGraphHz(hz float64) error
 	GraphHz() float64
 	GraphCounts() (snapshots, entities, dropped uint64)
-	SpawnBoids(n int)
+	SpawnBoids(n int) int
 	ChurnHz() float64
 	SetChurnHz(hz float64) error
 }

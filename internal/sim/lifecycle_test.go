@@ -54,13 +54,14 @@ func (f *fakeSpawner) count() int {
 	return len(f.created)
 }
 
+// spec: population-control / Lifecycle churn IO drains with bounded concurrency
 func TestCreatePendingCreatesActivePerBoid(t *testing.T) {
 	fake := &fakeSpawner{}
 	c := &Component{
 		org:        "c360",
 		platform:   "semboids",
 		logger:     slog.Default(),
-		population: newPopulationState(),
+		population: newPopulationState(0, 0),
 		spawner:    fake,
 		drainPool:  newDrainPool(8),
 	}
@@ -98,6 +99,7 @@ func TestCreatePendingCreatesActivePerBoid(t *testing.T) {
 
 // TestCreatePendingRunsConcurrently asserts the drain runs boids across the
 // pool's slots (not one at a time) and still creates every boid exactly once.
+// spec: population-control / Lifecycle churn IO drains with bounded concurrency
 func TestCreatePendingRunsConcurrently(t *testing.T) {
 	const concurrency = 5
 	const total = 20
@@ -106,7 +108,7 @@ func TestCreatePendingRunsConcurrently(t *testing.T) {
 		org:        "c360",
 		platform:   "semboids",
 		logger:     slog.Default(),
-		population: newPopulationState(),
+		population: newPopulationState(0, 0),
 		spawner:    fake,
 		drainPool:  newDrainPool(concurrency),
 	}

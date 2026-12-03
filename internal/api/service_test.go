@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -69,6 +70,8 @@ type fakeSim struct {
 	hz      float64
 	spawned int
 	churnHz float64
+	// admit, when set, is how many of a requested wave the fake admits.
+	admit func(n int) int
 }
 
 func (f *fakeSim) Meta() component.Metadata {
@@ -97,7 +100,14 @@ func (f *fakeSim) SetGraphHz(hz float64) error {
 func (f *fakeSim) GraphHz() float64                                   { return f.hz }
 func (f *fakeSim) GraphCounts() (snapshots, entities, dropped uint64) { return 3, 30, 1 }
 
-func (f *fakeSim) SpawnBoids(n int) { f.spawned += n }
+func (f *fakeSim) SpawnBoids(n int) int {
+	admitted := n
+	if f.admit != nil {
+		admitted = f.admit(n)
+	}
+	f.spawned += admitted
+	return admitted
+}
 func (f *fakeSim) ChurnHz() float64 { return f.churnHz }
 func (f *fakeSim) SetChurnHz(hz float64) error {
 	if hz < 0 {
@@ -341,6 +351,35 @@ func TestPopulationEndpoints(t *testing.T) {
 		mux.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
 		if rec.Code != tc.want {
 			t.Fatalf("%s %s [%s] = %d, want %d", tc.method, tc.path, tc.body, rec.Code, tc.want)
+		}
+	}
+}
+
+// spec: population-control / Spawn waves add boids on demand
+func TestSpawnResponseReportsRequestedAdmittedRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		admit func(int) int
+		want  map[string]float64
+	}{
+		{"full wave", nil, map[string]float64{"requested": 50, "admitted": 50, "refused": 0}},
+		{"990 live under 1000", func(int) int { return 10 }, map[string]float64{"requested": 50, "admitted": 10, "refused": 40}},
+		{"at the ceiling", func(int) int { return 0 }, map[string]float64{"requested": 50, "admitted": 0, "refused": 50}},
+	} {
+		_, mux, _, sim := newTestService(t, false, true)
+		sim.admit = tc.admit
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/boids/population/spawn",
+			strings.NewReader(`{"n": 50}`)))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d, want 200 (a refused wave is a normal answer): %s", tc.name, rec.Code, rec.Body)
+		}
+		var got map[string]float64
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("%s: decode %q: %v", tc.name, rec.Body, err)
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("%s: body %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package boidgraph
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/c360studio/semstreams/pkg/lifecycle"
@@ -45,5 +46,19 @@ func TestBoidTransitionsValid(t *testing.T) {
 	}
 	if boidTransitions.IsValidTransition(PhaseCulled, PhaseActive) {
 		t.Fatal("culled→active must be rejected (terminal)")
+	}
+}
+
+// spec: boid-lifecycle / Boids are lifecycle participants
+func TestBoidWorkflowHasNoExpiredPhase(t *testing.T) {
+	wf := BoidWorkflow()
+	if want := []string{"active", "culled"}; !slices.Equal(wf.Phases, want) {
+		t.Fatalf("phases = %v, want %v", wf.Phases, want)
+	}
+	if got := wf.Transitions["active"]; !slices.Equal(got, []string{"culled"}) {
+		t.Fatalf("active → %v, want only culled", got)
+	}
+	if boidTransitions.IsValidTransition(PhaseActive, "expired") {
+		t.Fatal("active → expired must be rejected")
 	}
 }

@@ -39,6 +39,9 @@ const (
 type Config struct {
 	// Boids is the population size (default 200).
 	Boids int `json:"boids"`
+	// MaxBoids is the population ceiling spawn waves and churn cannot exceed
+	// (default 1000; fix-sim-self-measurement D4). Boids must not exceed it.
+	MaxBoids int `json:"max_boids,omitempty"`
 	// TickHz is the simulation tick rate (default 30).
 	TickHz float64 `json:"tick_hz"`
 	// Seed makes runs reproducible (default 1).
@@ -70,9 +73,10 @@ type Config struct {
 // DefaultConfig returns the ADR-001 defaults: 200 boids at 30Hz.
 func DefaultConfig() Config {
 	return Config{
-		Boids:  200,
-		TickHz: 30,
-		Seed:   1,
+		Boids:    200,
+		MaxBoids: 1000,
+		TickHz:   30,
+		Seed:     1,
 		Ports: &component.PortConfig{
 			Inputs: []component.PortDefinition{{Name: "steering", Config: component.NATSPort{Subject: SteeringSubject}}},
 			Outputs: []component.PortDefinition{{
@@ -155,7 +159,11 @@ type Component struct {
 	done        chan struct{}
 	everStarted bool
 	workers     sync.WaitGroup
-	frames      uint64
+
+	// meter measures achieved tick and frame rates against the configured
+	// period (fix-sim-self-measurement D1); physics exports it.
+	meter   *tickMeter
+	physics *physicsMetrics
 }
 
 // NewComponent creates the sim component from raw JSON config.
@@ -172,6 +180,12 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 	}
 	if config.TickHz <= 0 {
 		config.TickHz = defaults.TickHz
+	}
+	if config.MaxBoids <= 0 {
+		config.MaxBoids = defaults.MaxBoids
+	}
+	if config.Boids > config.MaxBoids {
+		return nil, fmt.Errorf("boids %d exceeds max_boids %d", config.Boids, config.MaxBoids)
 	}
 	if config.GraphProbeSampleN <= 0 {
 		config.GraphProbeSampleN = boidgraph.DefaultProbeSampleN
@@ -231,8 +245,10 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 	}
 	c.setDialMetric = boidgraph.NewDialHzSetter(deps.MetricsRegistry)
 	c.setGraphHz(config.GraphHz)
-	c.population = newPopulationState()
+	c.population = newPopulationState(config.MaxBoids, config.Boids)
 	c.metrics = newLifecycleMetrics(deps.MetricsRegistry)
+	c.meter = newTickMeter(config.TickHz)
+	c.physics = newPhysicsMetrics(deps.MetricsRegistry)
 	c.cullGraceTicks = config.CullGraceTicks
 	drainConcurrency := config.LifecycleDrainConcurrency
 	if drainConcurrency == 0 {
@@ -301,13 +317,18 @@ func (c *Component) SetGraphHz(hz float64) error {
 	return nil
 }
 
-// SpawnBoids stages a spawn wave of n boids (add-lifecycle-population). The
-// tick loop adds them to physics next tick and the spawn-create goroutine
-// records each as an active lifecycle participant. Non-blocking; n <= 0 no-ops.
-func (c *Component) SpawnBoids(n int) {
-	if c.population != nil {
-		c.population.stageSpawn(n)
+// SpawnBoids stages a spawn wave of up to n boids (add-lifecycle-population)
+// and returns how many the population ceiling admitted; the rest are counted
+// as refused. The tick loop adds admitted boids to physics next tick and the
+// spawn-create goroutine records each as an active lifecycle participant.
+// Non-blocking; n <= 0 no-ops.
+func (c *Component) SpawnBoids(n int) int {
+	if c.population == nil || n <= 0 {
+		return 0
 	}
+	admitted := c.population.stageSpawn(n)
+	c.metrics.observeRefused(n - admitted)
+	return admitted
 }
 
 // ChurnHz reports the current spawn-churn dial (spawn waves/sec).
@@ -386,6 +407,11 @@ func (c *Component) OutputPorts() []component.Port { return c.outputPorts }
 func (c *Component) ConfigSchema() component.ConfigSchema {
 	return component.ConfigSchema{
 		Properties: map[string]component.PropertySchema{
+			"max_boids": {
+				Type:        "integer",
+				Description: "Population ceiling for spawn waves and churn; 0 = 1000",
+				Default:     1000,
+			},
 			"boids": {
 				Type:        "integer",
 				Description: "Population size",
@@ -426,37 +452,40 @@ func (c *Component) ConfigSchema() component.ConfigSchema {
 	}
 }
 
-// Health reports whether the tick loop is running.
+// Health reports whether the tick loop is running at its configured rate:
+// degraded when the last measured window ran under 95% of tick_hz or no tick
+// has landed within max(1s, 3 periods) (fix-sim-self-measurement D1).
 func (c *Component) Health() component.HealthStatus {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	status := "stopped"
+	now := time.Now()
+	healthy, status := false, "stopped"
 	uptime := time.Duration(0)
 	if c.started {
-		status = "running"
-		uptime = time.Since(c.startTime)
+		healthy, status = c.meter.health(now, c.config.TickHz)
+		uptime = now.Sub(c.startTime)
 	}
 	return component.HealthStatus{
-		Healthy:   c.started,
-		LastCheck: time.Now(),
+		Healthy:   healthy,
+		LastCheck: now,
 		Uptime:    uptime,
 		Status:    status,
 	}
 }
 
-// DataFlow returns frame publication metrics.
+// DataFlow returns the measured frame rate over the last closed window, never
+// the configured tick rate.
 func (c *Component) DataFlow() component.FlowMetrics {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	mps := float64(0)
-	if c.started {
-		mps = c.config.TickHz
+	frameRate, last := c.meter.rates()
+	if !c.started {
+		frameRate = 0
 	}
-	_ = c.frames
 	return component.FlowMetrics{
-		MessagesPerSecond: mps,
-		LastActivity:      time.Now(),
+		MessagesPerSecond: frameRate,
+		LastActivity:      last,
 	}
 }
 
@@ -496,6 +525,7 @@ func (c *Component) Start(ctx context.Context) error {
 	}
 	c.started = true
 	c.startTime = time.Now()
+	c.meter.begin(c.startTime)
 	if c.publisher != nil {
 		c.workers.Go(func() { c.publisher.Run(ctx) })
 	}
@@ -584,6 +614,7 @@ func (c *Component) run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
+			c.physics.observeTick(c.meter.tick(now))
 			// Modifiers staged since last tick take effect now; TTLs
 			// advance; external vectors derive from current positions.
 			c.steering.advance()
@@ -628,9 +659,7 @@ func (c *Component) run(ctx context.Context) {
 					slog.String("error", err.Error()))
 				continue
 			}
-			c.mu.Lock()
-			c.frames++
-			c.mu.Unlock()
+			c.meter.frame()
 		}
 	}
 }
@@ -680,6 +709,9 @@ func (c *Component) applyPopulation() {
 	if len(removals) > 0 {
 		c.engine.RemoveBoids(removals)
 		c.tracker.forget(removals)
+	}
+	if spawns > 0 || len(removals) > 0 {
+		c.population.applied(len(c.engine.Boids()))
 	}
 }
 

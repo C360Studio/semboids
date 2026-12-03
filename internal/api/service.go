@@ -53,7 +53,7 @@ type graphDialer interface {
 	SetGraphHz(hz float64) error
 	GraphHz() float64
 	GraphCounts() (snapshots, entities, dropped uint64)
-	SpawnBoids(n int)
+	SpawnBoids(n int) int
 	ChurnHz() float64
 	SetChurnHz(hz float64) error
 }
@@ -263,7 +263,9 @@ func (s *Service) handleGraphHz(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleSpawn serves POST <prefix>/population/spawn with body {"n": N}: stages
-// a spawn wave of N boids (add-lifecycle-population).
+// a spawn wave of up to N boids (add-lifecycle-population) and answers 200 with
+// the requested, admitted and refused counts — a wave the population ceiling
+// refuses entirely is still a normal answer (fix-sim-self-measurement D5).
 func (s *Service) handleSpawn(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -281,9 +283,13 @@ func (s *Service) handleSpawn(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	d.SpawnBoids(*req.N)
-	s.logger.Info("Spawn wave requested", "n", *req.N)
-	writeJSON(w, http.StatusOK, map[string]any{"spawned": *req.N})
+	admitted := d.SpawnBoids(*req.N)
+	s.logger.Info("Spawn wave requested", "n", *req.N, "admitted", admitted)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"requested": *req.N,
+		"admitted":  admitted,
+		"refused":   *req.N - admitted,
+	})
 }
 
 // handleChurnHz serves PUT <prefix>/population/churn-hz with body {"hz": N}:
