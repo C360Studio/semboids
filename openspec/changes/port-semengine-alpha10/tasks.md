@@ -1,7 +1,6 @@
 ## 1. Approval
 
-- [ ] 1.1 Owner or judge approves `proposal.md` and `design.md` together, after Q1 is ruled.
-  Hold: OPEN-Q proposal awaits owner approval
+- [x] 1.1 Owner or judge approves `proposal.md` and `design.md` together, after Q1 is ruled.
 
 ## 2. Baseline and branch
 

@@ -1,6 +1,7 @@
 # Proposal: Swap to SemEngine alpha.10 and Rewrite the Composition Root
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:bbf871acceec
 
 ## Decisions you are making by approving
 
