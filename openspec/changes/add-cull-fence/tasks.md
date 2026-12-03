@@ -149,3 +149,10 @@
   lifecycle with duplicate culled updates and require its own removal, marker and one fenced delete, then classified
   not-found. Existing schedules stay. Check: mutants reopening the key early and restoring process-long `seen[id]`
   report `detection`; `task verify` and the integration gate pass.
+- [x] 6.5 Flake: one uncaptured negative-control failure under `-race` with concurrent load (~1 in 30 runs) was not
+  reproduced in 70 runs (two parallel loops). Two load-only classes that could have caused it are now handled:
+  - A read error other than a classified not-found is retried within the attempt's deadline instead of failing.
+  - A held snapshot that is never observed applied (with `max_deliver` 1, a retryable failure Naks its only delivery
+    and nothing logs it) is inconclusive and retried, not a fence verdict.
+  graph-ingest warnings now reach the test log. Overlays: the release-early mutant still reports `detection`, and a
+  lost held snapshot exhausts as inconclusive in both the schedule and its control; 40/40 `-race` runs passed after.

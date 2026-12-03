@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -104,7 +105,12 @@ type lateLine struct {
 
 func (l *ingestLogs) Enabled(context.Context, slog.Level) bool { return true }
 
-func (l *ingestLogs) Handle(_ context.Context, r slog.Record) error {
+func (l *ingestLogs) Handle(ctx context.Context, r slog.Record) error {
+	// graph-ingest's warnings and errors (a Nak'd or failed delivery) stay
+	// visible, so a failed schedule shows what graph-ingest did.
+	if r.Level >= slog.LevelWarn {
+		_ = slog.Default().Handler().Handle(ctx, r)
+	}
 	if !strings.HasPrefix(r.Message, "graph-ingest: input older than the newest applied") {
 		return nil
 	}
@@ -346,18 +352,27 @@ func (r *fenceRig) burst(t *testing.T, ctx context.Context, ids []uint32, neighb
 	}
 }
 
-// entity reads boid id's entity, reporting false when it is absent.
+// entity reads boid id's entity, reporting false only on a classified
+// not-found. Any other read error is an unanswered read, not absence: it is
+// retried within ctx, so a request timeout under load is neither a failure
+// nor taken for absence.
 func (r *fenceRig) entity(t *testing.T, ctx context.Context, id uint32) (graph.EntityState, bool) {
 	t.Helper()
-	exact, err := r.mutations.ReadAuthoritative(ctx, fenceKey(id))
-	if err != nil {
+	for {
+		exact, err := r.mutations.ReadAuthoritative(ctx, fenceKey(id))
+		if err == nil {
+			return *exact.Entity, true
+		}
 		var me *projection.MutationError
 		if errors.As(err, &me) && me.Kind == projection.MutationNotFound {
 			return graph.EntityState{}, false
 		}
-		t.Fatalf("read %s: %v", fenceKey(id), err)
+		select {
+		case <-ctx.Done():
+			t.Fatalf("read %s: %v (last error: %v)", fenceKey(id), ctx.Err(), err)
+		case <-time.After(20 * time.Millisecond):
+		}
 	}
-	return *exact.Entity, true
 }
 
 // drain waits until graph-ingest has nothing outstanding on the server and has
@@ -453,6 +468,7 @@ func heldSchedule(negativeControl bool) func(t *testing.T, burst int) string {
 		var sampling sync.WaitGroup
 		passed := make(chan struct{})
 		var once sync.Once
+		var heldSeen atomic.Bool // the held snapshot was observed applied
 		sampleCtx, stopSampling := context.WithCancel(ctx)
 		defer stopSampling()
 
@@ -494,6 +510,7 @@ func heldSchedule(negativeControl bool) func(t *testing.T, burst int) string {
 				case <-time.After(20 * time.Millisecond):
 				}
 				if exact, err := r.mutations.ReadAuthoritative(sampleCtx, fenceKey(1)); err == nil && hasX(*exact.Entity, 777) {
+					heldSeen.Store(true)
 					return
 				}
 				_, _ = r.nc.PublishToStreamWithAck(sampleCtx, boidgraph.IngestSubject, snapshotBytes(t, id, 1, 0))
@@ -506,14 +523,26 @@ func heldSchedule(negativeControl bool) func(t *testing.T, burst int) string {
 
 		atDelete, _ := r.witness.deletedFrom(fenceKey(1))
 		after, present := r.entity(t, ctx, 1)
+		if hasX(atDelete, 777) || hasX(after, 777) {
+			heldSeen.Store(true)
+		}
+		// With max_deliver 1 a held snapshot whose only delivery graph-ingest
+		// could not apply (a retryable write or guard-read failure, Nak'd
+		// without a log line) is never redelivered: nothing is left to recreate
+		// the boid or to order the delete against, so the attempt is
+		// inconclusive. A recreated boid still fails first.
+		lost := "the held snapshot was never observed applied (its only delivery was not applied)"
 		// The fence's outcome holds under any timing, so a wrong one fails
 		// before the precondition is weighed.
 		if !negativeControl {
-			if !hasX(atDelete, 777) || len(objects(atDelete, boidgraph.FencePredicate)) != 1 {
-				t.Fatalf("delete issued before the held snapshot and the marker applied: state at delete %+v", atDelete.Triples)
-			}
 			if present {
 				t.Fatalf("boid 1 recreated after its reclaim: %+v", after.Triples)
+			}
+			if !hasX(atDelete, 777) || len(objects(atDelete, boidgraph.FencePredicate)) != 1 {
+				if !heldSeen.Load() && len(objects(atDelete, boidgraph.FencePredicate)) == 1 {
+					return lost
+				}
+				t.Fatalf("delete issued before the held snapshot and the marker applied: state at delete %+v", atDelete.Triples)
 			}
 		}
 		select {
@@ -527,6 +556,9 @@ func heldSchedule(negativeControl bool) func(t *testing.T, burst int) string {
 		if negativeControl {
 			if hasX(atDelete, 777) {
 				return "the ack-floor release came after the held snapshot applied"
+			}
+			if (!present || !hasX(after, 777)) && !heldSeen.Load() {
+				return lost
 			}
 			if !present || !hasX(after, 777) {
 				t.Fatalf("negative control: the ack-floor release did not let the held snapshot recreate boid 1 (present=%v)", present)
