@@ -117,6 +117,14 @@ responsiveness. Each interpreted metric SHALL have verified name, labels, units 
 - **WHEN** results are evaluated
 - **THEN** the value is unknown and does not become zero, a pass, or a performance improvement
 
+#### Scenario: A substrate renames its metric families
+
+- **GIVEN** a baseline arm on SemStreams and a target arm on SemEngine, whose families differ only in namespace
+- **WHEN** each arm is measured
+- **THEN** the run is told its substrate, refuses to start if the binary's module list names another, and reads
+  that substrate's family names
+- **AND** a family absent from a scrape is reported as missing, distinct from a present zero
+
 ### Requirement: Delivery includes closure, attribution and independent review
 
 The migration SHALL preserve exact production and integration-test dependency closures at both pins,

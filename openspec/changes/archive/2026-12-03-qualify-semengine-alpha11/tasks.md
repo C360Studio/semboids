@@ -66,9 +66,12 @@
 - [x] 6.1 `docs/migration/semengine-port/qualification/README.md` per D7; raw evidence `tar.gz` and
   `SHA256SUMS.json`; each defect found filed (SemEngine upstream, SemBoids as an issue) and linked.
   Done: no defect established; two unattributed observations listed in the report.
-- [ ] 6.2 Independent cross-provider Go and Svelte review of the evidence.
-- [ ] 6.3 Disposition table: each qualification blocker closed, or filed in SemEngine and waived by the owner by number.
-- [ ] 6.4 Archive this change after the approving review record.
+- [x] 6.2 Independent cross-provider Go and Svelte review of the evidence.
+  Done: codex (gpt-6.2-astra, high) APPROVE at `aa6e14c` (round 3, PR #55 comment 7392929328).
+- [x] 6.3 Disposition table: each qualification blocker closed, or filed in SemEngine and waived by the owner by number.
+  Done: hold 1 closed; SemEngine #836 and #867 waived (#30 comment 7392580342), #871 / hold 2 waived (#30 comment
+  7392597411); #765 not observed.
+- [x] 6.4 Archive this change after the approving review record.
 
 ## 7. Review round 1 (REQUEST CHANGES at `eeb3c01`, codex gpt-6.2-astra high, comment 7392444950)
 
