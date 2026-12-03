@@ -79,7 +79,6 @@ func New(t testing.TB) *natsclient.Client {
 	client, err := natsclient.NewClient("nats://"+host+":"+port.Port(),
 		natsclient.WithTimeout(clientTimeout),
 		natsclient.WithMaxReconnects(0),
-		natsclient.WithHealthInterval(0),
 	)
 	if err != nil {
 		t.Fatalf("natstest: create client: %v", err)

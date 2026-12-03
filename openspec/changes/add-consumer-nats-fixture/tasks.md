@@ -42,6 +42,15 @@
 - [x] 5.2 `task verify` passes; the broker image matches the one #20 records. Done: `TZ=UTC task verify` passed
   (Go, UI, Governance); PR #38 at `9155528` records the same digest (`docs/migration/semengine-port/README.md:108,112`).
 
-## 6. Close
+## 6. Review round 1 (REQUEST CHANGES at `9323aa8`, PR #39 comment 7363347427)
 
-- [ ] 6.1 After the approving review record, archive this change in a document-only commit.
+- [x] 6.1 Drop `natsclient.WithHealthInterval(0)` from `internal/natstest/natstest.go:82`: it is undefined in SemEngine
+  `v0.1.0-alpha.10`, so the fixture would not carry across the swap. Check: both race lanes rerun on the frozen pin and
+  compared per design Q2; a scratch copy outside the checkout, import path switched to SemEngine, builds and vets.
+  Done: lanes unchanged from round 0 (plain 269 → 270, integration 287 → 289, lost 0, fail/skip 0); scratch module
+  `/tmp/natstest-probe` on `v0.1.0-alpha.10` (go1.26.11, nats.go v1.55.0, testcontainers-go v0.45.0) passes `go vet`
+  in both tag sets and `go test -race -tags=integration`.
+
+## 7. Close
+
+- [ ] 7.1 After the approving review record, archive this change in a document-only commit.
