@@ -78,14 +78,13 @@ compare per Q2. Rollback is a revert.
   `nats:2.15.0-alpine@sha256:ac8f88a6494bffc2c2a5289a0ca61cb28a9145c11ba5677cf24265d07f46d8d4`. The fixture must
   still match the image #20 records (PR #38 had recorded none at `fa97f2d`); if #20 records another image, this design
   is revised to it and resubmitted for approval. A rerun on the 2.14 digest diagnoses a lost pass; it does not excuse one (Q2).
-- **Q2 (owner ruling): what does "same test and subtest counts" mean once the fixture adds its own tests?** Issue #21
-  asks for equal counts, but task 3.2 adds one unit and one integration test, so totals rise even when nothing is
-  lost (approval judge, PR #39 comment 2026-12-03T00:09:34Z). (a, recommended) Change the criterion to a name rule:
-  in each lane (race unit; race integration) every test and subtest name passing at `1fbc86a` passes at the head; no
-  test fails or skips; names new at the head are exactly the fixture tests task 3.2 lists, reported separately, so
-  head total = baseline total + that list; any lost baseline pass fails, explained or not. Stronger than equal totals,
-  which a lost test plus an added one would satisfy. Owed by the owner if chosen: edit issue #21's *Done when* to
-  match. (b) Keep equal totals literally: the fixture's checks add no `Test` or `t.Run`, folding the digest check into
-  `TestCIWorkflowGate` (`test/contract/workflow_gate_test.go:415`) and the bounds check into an existing integration
-  test. Issue text unchanged, but two checks hide under unrelated names. Under (b) the spec scenario reverts to equal
-  totals and tasks 3.2 and 5.1 follow it.
+- **Q2 (closed): what does "same test and subtest counts" mean once the fixture adds its own tests?** Ruled (a) by a
+  judge, codex (gpt-6.2-astra, high), in a PR #39 comment (2026-12-03T00:13:06Z, read at `9914ec6`), after the
+  approval judge declined equal totals (00:09:34Z). Rule: run `go test -race -count=1 -json ./...` at `1fbc86a` and at
+  the head, once plain and once with `-tags=integration`; identify each test by package and full test or subtest
+  name; every baseline pass in a lane passes at the head; both head runs have zero failed or skipped tests; baseline
+  passes and fixture additions are reported separately per lane. The only new names are task 3.2's digest-format
+  test (both lanes) and its JetStream reachability and stream-bounds test (integration lane only): baseline +1 and
+  baseline +2. A lost baseline pass fails even if explained. Owed by the owner: edit issue #21's *Done when* to state
+  this rule. Rejected (b), equal totals with the checks folded into existing tests: a lost subtest could hide behind a
+  new pass, and a pin or bounds failure would surface under an unrelated name.

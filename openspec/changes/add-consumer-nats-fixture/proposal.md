@@ -15,7 +15,7 @@ Approving accepts the recommended option of each decision unless you name anothe
   of a copy of the old helper's option set; each test file changes a few lines and keeps its assertions.
 - When we check that converting the tests lost nothing, we compare test names rather than totals: everything that
   passed before must still pass, and the fixture's own new tests are listed separately. This replaces the issue's
-  "same counts" wording, which the fixture's own tests would break; the issue text is updated to match.
+  "same counts" wording, which the fixture's own tests would break; you update the issue's wording to match.
 - When CI prepares for the integration tests, it downloads that same pinned broker, read from the one place the
   version is written, replacing today's download of an older version no test uses.
 

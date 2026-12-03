@@ -12,7 +12,8 @@ SHALL declare a maximum age, a maximum size and discard-old. CI SHALL pre-pull t
 - **GIVEN** the substrate exports no test-broker helper
 - **WHEN** SemBoids' unit and integration suites run under the race detector
 - **THEN** every real-NATS test gets its broker from the SemBoids fixture
-- **AND** every test and subtest that passed in each suite before the fixture replaced the helper still passes
+- **AND** every test and subtest, identified by package and full name, that passed in each suite before the fixture
+  replaced the helper still passes, and no test fails or skips
 - **AND** the only tests new to either suite are the fixture's own, reported separately from the baseline
 
 #### Scenario: The image line is content-addressed
