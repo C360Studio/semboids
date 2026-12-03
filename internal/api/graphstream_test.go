@@ -3,7 +3,7 @@ package api
 import (
 	"testing"
 
-	"github.com/c360studio/semstreams/pkg/graphview"
+	"github.com/c360studio/semengine/pkg/graphview"
 )
 
 // Triple decoding is covered by graphstream_decode_test.go. These tests cover

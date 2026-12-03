@@ -17,8 +17,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/c360studio/semstreams/pkg/graphview"
-	"github.com/c360studio/semstreams/service"
+	"github.com/c360studio/semengine/pkg/graphview"
+	"github.com/c360studio/semengine/service"
 )
 
 // ServiceName is the service-manager registration key; the HTTP prefix
@@ -89,7 +89,6 @@ func NewWithControls(_ json.RawMessage, deps *service.Dependencies, controls *Co
 
 	base := service.NewBaseServiceWithOptions(
 		ServiceName,
-		nil,
 		service.WithLogger(logger),
 		service.WithMetrics(deps.MetricsRegistry),
 		service.WithNATS(deps.NATSClient),

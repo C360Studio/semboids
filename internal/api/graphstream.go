@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/c360studio/semstreams/pkg/graphview"
+	"github.com/c360studio/semengine/pkg/graphview"
 )
 
 // graphEntity is one boid as streamed to the graph pane.

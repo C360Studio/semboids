@@ -10,10 +10,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/c360studio/semstreams/message"
-	"github.com/c360studio/semstreams/payloadregistry"
-	"github.com/c360studio/semstreams/pkg/projection"
-	"github.com/c360studio/semstreams/vocabulary"
+	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/payloadregistry"
+	"github.com/c360studio/semengine/pkg/projection"
+	"github.com/c360studio/semengine/vocabulary"
 )
 
 // IngestSubject is the JetStream subject boid snapshots publish to, under

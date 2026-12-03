@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/service"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/service"
 )
 
 // fakeRules is a stub rule processor: Discoverable + the RuntimeConfigurable
@@ -32,9 +32,6 @@ func newFakeRules() *fakeRules {
 	return &fakeRules{rules: rules}
 }
 
-func (f *fakeRules) Meta() component.Metadata {
-	return component.Metadata{Name: "rule-processor", Type: "processor"}
-}
 func (f *fakeRules) InputPorts() []component.Port  { return nil }
 func (f *fakeRules) OutputPorts() []component.Port { return nil }
 func (f *fakeRules) ConfigSchema() component.ConfigSchema {
@@ -74,9 +71,6 @@ type fakeSim struct {
 	admit func(n int) int
 }
 
-func (f *fakeSim) Meta() component.Metadata {
-	return component.Metadata{Name: "sim", Type: "input"}
-}
 func (f *fakeSim) InputPorts() []component.Port  { return nil }
 func (f *fakeSim) OutputPorts() []component.Port { return nil }
 func (f *fakeSim) ConfigSchema() component.ConfigSchema {

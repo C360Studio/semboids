@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/c360studio/semstreams/graph"
-	"github.com/c360studio/semstreams/pkg/graphview"
+	"github.com/c360studio/semengine/graph"
+	"github.com/c360studio/semengine/pkg/graphview"
 )
 
 // decodeBoidEntity is the graphview decode seam for ENTITY_STATES. It runs
@@ -29,7 +29,7 @@ func decodeBoidEntity(key string, value []byte, _ graphview.EntryMeta) (graphEnt
 		return graphEntity{}, false, nil
 	}
 	var es graph.EntityState
-	if err := graph.UnmarshalEntityState(value, &es); err != nil {
+	if err := graph.UnmarshalEntityState(key, value, &es); err != nil {
 		return graphEntity{}, false, err
 	}
 	e := graphEntity{ID: key}

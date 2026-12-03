@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/c360studio/semboids/internal/natstest"
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/message"
-	"github.com/c360studio/semstreams/payloadregistry"
-	graphingest "github.com/c360studio/semstreams/processor/graph-ingest"
-	"github.com/c360studio/semstreams/types"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/payloadregistry"
+	graphingest "github.com/c360studio/semengine/processor/graph-ingest"
+	"github.com/c360studio/semengine/types"
 )
 
 // TestZonesLandInEntityStates runs the real graph-ingest component against a
@@ -46,7 +46,7 @@ func TestZonesLandInEntityStates(t *testing.T) {
 	deps := component.Dependencies{
 		NATSClient:      nc,
 		Logger:          slog.Default(),
-		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},
+		Platform:        types.PlatformMeta{Org: "c360", Platform: "semboids"},
 		PayloadRegistry: payloadReg,
 	}
 	inst, err := createTestComponent(registry, "graph-ingest-test", types.ComponentConfig{
@@ -57,7 +57,7 @@ func TestZonesLandInEntityStates(t *testing.T) {
 			"ports": {
 				"inputs": [
 					{"name": "entity_stream", "config": {"kind": "jetstream", "stream_name": "ENTITY", "subjects": ["entity.>"]}},
-					{"name": "graph_mutations", "required": true, "config": {"kind": "nats-request", "subject": "graph.mutation.>", "interface": {"type": "semstreams.graph.mutation", "version": "v1"}}}
+					{"name": "graph_mutations", "required": true, "config": {"kind": "nats-request", "subject": "graph.mutation.>", "interface": {"type": "semengine.graph.mutation", "version": "v1"}}}
 				],
 				"outputs": [
 					{"name": "entity_states", "config": {"kind": "kv-write", "bucket": "ENTITY_STATES"}}

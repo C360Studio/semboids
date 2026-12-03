@@ -3,7 +3,7 @@ package api
 import (
 	"testing"
 
-	"github.com/c360studio/semstreams/pkg/graphview"
+	"github.com/c360studio/semengine/pkg/graphview"
 )
 
 const testBoidID = "c360.semboids-001.sim.flock.boid.7"
@@ -15,8 +15,11 @@ func boidStateJSON(triples string) []byte {
 	return []byte(`{"id":"` + testBoidID + `","triples":[` + triples + `]}`)
 }
 
+// triple carries the source and timestamp SemEngine requires of every stored
+// statement (ADR-110 Decision 5); without them the state is refused as poison.
 func triple(predicate, object string) string {
-	return `{"subject":"` + testBoidID + `","predicate":"` + predicate + `","object":` + object + `}`
+	return `{"subject":"` + testBoidID + `","predicate":"` + predicate + `","object":` + object +
+		`,"source":"semboids.sim","timestamp":"2026-12-02T00:00:00Z"}`
 }
 
 func TestDecodeBoidEntity(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/metric"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/metric"
 )
 
 // spec: population-control / A population ceiling bounds spawn waves and churn

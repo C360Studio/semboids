@@ -1,7 +1,7 @@
 package boidgraph
 
 import (
-	"github.com/c360studio/semstreams/metric"
+	"github.com/c360studio/semengine/metric"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -44,35 +44,35 @@ func newPublisherMetrics(reg *metric.MetricsRegistry) *publisherMetrics {
 		Help:      "Wall-clock time to publish one snapshot's boid entities (fan-out joined).",
 		Buckets:   prometheus.ExponentialBuckets(0.0005, 2, 12),
 	})
-	_ = reg.RegisterHistogram(metricService, "publish_duration_seconds", duration)
+	duration = registered(reg, metricService, "publish_duration_seconds", duration)
 
 	entities := prometheus.NewCounter(prometheus.CounterOpts{
 		Namespace: metricNamespace, Subsystem: metricSubsystem,
 		Name: "entities_published_total",
 		Help: "Boid entities published to graph-ingest.",
 	})
-	_ = reg.RegisterCounter(metricService, "entities_published_total", entities)
+	entities = registered(reg, metricService, "entities_published_total", entities)
 
 	snapshots := prometheus.NewCounter(prometheus.CounterOpts{
 		Namespace: metricNamespace, Subsystem: metricSubsystem,
 		Name: "snapshots_published_total",
 		Help: "Snapshots fully published (all boids joined).",
 	})
-	_ = reg.RegisterCounter(metricService, "snapshots_published_total", snapshots)
+	snapshots = registered(reg, metricService, "snapshots_published_total", snapshots)
 
 	dropped := prometheus.NewCounter(prometheus.CounterOpts{
 		Namespace: metricNamespace, Subsystem: metricSubsystem,
 		Name: "snapshots_dropped_total",
 		Help: "Snapshots dropped at Offer because the publisher was busy (publisher-bound signal).",
 	})
-	_ = reg.RegisterCounter(metricService, "snapshots_dropped_total", dropped)
+	dropped = registered(reg, metricService, "snapshots_dropped_total", dropped)
 
 	clearFailures := prometheus.NewCounter(prometheus.CounterOpts{
 		Namespace: metricNamespace, Subsystem: metricSubsystem,
 		Name: "neighbor_clear_failures_total",
 		Help: "Neighbor-group reconciles that exhausted retries or hit an ambiguous outcome (stale edges until the next emptying transition).",
 	})
-	_ = reg.RegisterCounter(metricService, "neighbor_clear_failures_total", clearFailures)
+	clearFailures = registered(reg, metricService, "neighbor_clear_failures_total", clearFailures)
 
 	return &publisherMetrics{
 		publishDuration: duration,
@@ -128,7 +128,7 @@ func NewDialHzSetter(reg *metric.MetricsRegistry) func(hz float64) {
 		Name:      "dial_hz",
 		Help:      "Current graph snapshot cadence setpoint (the load dial).",
 	})
-	_ = reg.RegisterGauge(metricService, "dial_hz", g)
+	g = registered(reg, metricService, "dial_hz", g)
 	return g.Set
 }
 
@@ -147,6 +147,18 @@ func newE2ELatencyHistogram(reg *metric.MetricsRegistry) prometheus.Observer {
 		// minutes) lands in a finite bucket rather than saturating +Inf.
 		Buckets: prometheus.ExponentialBuckets(0.001, 2, 20),
 	})
-	_ = reg.RegisterHistogram(metricService, "e2e_latency_seconds", h)
+	h = registered(reg, metricService, "e2e_latency_seconds", h)
 	return h
+}
+
+// registered returns the collector reg gathers under svc.name: the one already
+// there when another component registered the key first, else c. A refusal (a
+// type or descriptor clash, which is a programming error) leaves c working but
+// ungathered, as the ignored registration error did before the SemEngine port.
+func registered[C prometheus.Collector](reg *metric.MetricsRegistry, svc, name string, c C) C {
+	got, err := metric.RegisterOrGet(reg, svc, name, c)
+	if err != nil {
+		return c
+	}
+	return got
 }

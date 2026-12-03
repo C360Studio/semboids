@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/c360studio/semstreams/metric"
+	"github.com/c360studio/semengine/metric"
 	"github.com/prometheus/client_golang/prometheus"
 )
 

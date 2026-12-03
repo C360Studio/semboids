@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/c360studio/semstreams/message"
-	"github.com/c360studio/semstreams/payloadregistry"
-	"github.com/c360studio/semstreams/vocabulary"
+	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/payloadregistry"
+	"github.com/c360studio/semengine/vocabulary"
 )
 
 func testEntity() *Entity {
@@ -107,7 +107,7 @@ func TestRegisteredPayloadRoundTripAndFloor(t *testing.T) {
 			if err := RegisterPayloads(reg); err != nil {
 				t.Fatal(err)
 			}
-			registration, ok := reg.GetRegistration(e.Schema().String())
+			registration, ok := reg.GetRegistration(e.Schema())
 			if !ok || registration.IndexingProfile != vocabulary.IndexingProfileControl {
 				t.Fatal("payload must declare its control indexing floor")
 			}

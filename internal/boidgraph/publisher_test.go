@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/c360studio/semstreams/pkg/projection"
+	"github.com/c360studio/semengine/pkg/projection"
 
 	"github.com/c360studio/semboids/internal/flock"
 )

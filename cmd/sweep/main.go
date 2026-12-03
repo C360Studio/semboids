@@ -39,7 +39,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/c360studio/semstreams/natsclient"
+	"github.com/c360studio/semengine/natsclient"
 	"github.com/nats-io/nats.go"
 )
 

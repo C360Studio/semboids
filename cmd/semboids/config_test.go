@@ -1,7 +1,7 @@
 package main
 
 import (
-	"github.com/c360studio/semstreams/config"
+	"github.com/c360studio/semengine/config"
 	"testing"
 )
 

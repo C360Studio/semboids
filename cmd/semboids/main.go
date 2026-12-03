@@ -19,14 +19,14 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/config"
-	"github.com/c360studio/semstreams/metric"
-	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadregistry"
-	"github.com/c360studio/semstreams/pkg/lifecycle"
-	"github.com/c360studio/semstreams/service"
-	"github.com/c360studio/semstreams/types"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/config"
+	"github.com/c360studio/semengine/metric"
+	"github.com/c360studio/semengine/natsclient"
+	"github.com/c360studio/semengine/payloadregistry"
+	"github.com/c360studio/semengine/pkg/lifecycle"
+	"github.com/c360studio/semengine/service"
+	"github.com/c360studio/semengine/types"
 	"github.com/joho/godotenv"
 
 	"github.com/c360studio/semboids/componentregistry"
@@ -98,7 +98,7 @@ func run() error {
 	// Start pprof before NATS so a wedged boot stays profilable (ADR-058).
 	// Either --debug or --pprof arms it; --pprof leaves log level alone so a
 	// campaign profile isn't dominated by DEBUG-log write overhead.
-	service.MaybeStartPProf(cliCfg.Debug || cliCfg.PProf, cliCfg.DebugPort)
+	pprofServer := service.MaybeStartPProf(cliCfg.Debug || cliCfg.PProf, cliCfg.DebugPort, slog.Default())
 
 	cfg, err := loadConfig(cliCfg.ConfigPath)
 	if err != nil {
@@ -138,6 +138,9 @@ func run() error {
 		defer cancel()
 		natsClient.Close(closeCtx)
 	}()
+	// Deferred after the NATS close so it runs before it: services stop, then
+	// configuration, then the profiler, then the broker connection (design D6).
+	defer shutdownBounded("pprof server", pprofServer.Shutdown)
 
 	// Ensure JetStream streams (system streams + the ENTITY stream that
 	// carries zone entities to graph-ingest).
@@ -157,14 +160,23 @@ func run() error {
 	if err := configManager.Start(ctx); err != nil {
 		return fmt.Errorf("start config manager: %w", err)
 	}
-	defer configManager.Stop(5 * time.Second)
+	defer shutdownBounded("config manager", configManager.Stop)
 
 	// Start resolves and persists the effective authority, including its minted
 	// suffix. Every component and graph birth must use this same identity.
 	cfg = configManager.GetConfig().Get()
 	platform := extractPlatformMeta(cfg)
 
-	componentRegistry, manager, err := setupRegistriesAndManager(cfg)
+	// Boids are lifecycle participants (add-lifecycle-population): one Manager
+	// owns the flock.boid workflow. SemEngine's Dependencies carry no manager,
+	// so it is built before the components and handed to the sim's factory.
+	// It starts no goroutine. Ownership stays no-op (as in semdragons).
+	lifecycleMgr := lifecycle.NewManager(natsClient, logger)
+	if err := lifecycleMgr.Register(boidgraph.BoidWorkflow()); err != nil {
+		return fmt.Errorf("register boid lifecycle workflow: %w", err)
+	}
+
+	componentRegistry, manager, err := setupRegistriesAndManager(cfg, lifecycleMgr)
 	if err != nil {
 		return err
 	}
@@ -172,15 +184,6 @@ func run() error {
 	payloadReg := payloadregistry.New()
 	if err := payloads.Register(payloadReg); err != nil {
 		return fmt.Errorf("register payloads: %w", err)
-	}
-
-	// Boids are lifecycle participants (add-lifecycle-population): one Manager
-	// owns the flock.boid workflow; the framework fans it to the rule
-	// processor (lifecycle_* actions) and the sim (cull observation) via
-	// Dependencies. Ownership stays no-op (as in semdragons).
-	lifecycleMgr := lifecycle.NewManager(natsClient, logger)
-	if err := lifecycleMgr.Register(boidgraph.BoidWorkflow()); err != nil {
-		return fmt.Errorf("register boid lifecycle workflow: %w", err)
 	}
 
 	svcDeps := &service.Dependencies{
@@ -191,7 +194,6 @@ func run() error {
 		Manager:           configManager,
 		ComponentRegistry: componentRegistry,
 		PayloadRegistry:   payloadReg,
-		LifecycleManager:  lifecycleMgr,
 	}
 
 	if err := configureAndCreateServices(cfg, manager, svcDeps); err != nil {
@@ -397,10 +399,10 @@ func extractPlatformMeta(cfg *config.Config) types.PlatformMeta {
 }
 
 // setupRegistriesAndManager creates registries and the service manager.
-func setupRegistriesAndManager(cfg *config.Config) (*component.Registry, *service.Manager, error) {
+func setupRegistriesAndManager(cfg *config.Config, lifecycleMgr *lifecycle.Manager) (*component.Registry, *service.Manager, error) {
 	componentRegistry := component.NewRegistry()
 	controls := &api.Controls{}
-	if err := componentregistry.RegisterWithControls(componentRegistry, controls); err != nil {
+	if err := componentregistry.RegisterWithControls(componentRegistry, controls, lifecycleMgr); err != nil {
 		return nil, nil, fmt.Errorf("register components: %w", err)
 	}
 	factories := componentRegistry.ListFactories()
@@ -408,7 +410,7 @@ func setupRegistriesAndManager(cfg *config.Config) (*component.Registry, *servic
 
 	serviceRegistry := service.NewServiceRegistry()
 	if err := service.RegisterAll(serviceRegistry); err != nil {
-		return nil, nil, fmt.Errorf("register semstreams services: %w", err)
+		return nil, nil, fmt.Errorf("register semengine services: %w", err)
 	}
 	if err := serviceRegistry.Register(api.ServiceName, func(raw json.RawMessage, deps *service.Dependencies) (service.Service, error) {
 		return api.NewWithControls(raw, deps, controls)
@@ -432,7 +434,7 @@ func ensureServiceManagerConfig(cfg *config.Config) {
 			"swagger_ui": true,
 			"server_info": map[string]string{
 				"title":       "SemBoids API",
-				"description": "Reynolds boids simulator on the SemStreams substrate",
+				"description": "Reynolds boids simulator on the SemEngine substrate",
 				"version":     Version,
 			},
 		}
@@ -456,6 +458,16 @@ func configureAndCreateServices(
 		return fmt.Errorf("configure service manager: %w", err)
 	}
 	return nil
+}
+
+// shutdownBounded runs one host-owned shutdown with a fresh 5s budget and logs
+// its failure; it never masks the run's own error.
+func shutdownBounded(name string, shutdown func(context.Context) error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := shutdown(ctx); err != nil {
+		slog.Warn("shutdown failed", "component", name, "error", err)
+	}
 }
 
 // serviceLifecycle is the host-owned start/stop boundary, kept narrow so tests

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/c360studio/semstreams/pkg/lifecycle"
+	"github.com/c360studio/semengine/pkg/lifecycle"
 )
 
 // TestBoidWorkflowRegisters drives the workflow declaration through the real

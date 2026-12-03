@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/c360studio/semstreams/payloadregistry"
+	"github.com/c360studio/semengine/payloadregistry"
 )
 
 // spec: migration-qualification / Payloads are registered per package from one list
