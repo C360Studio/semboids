@@ -3,11 +3,11 @@
 Plan: `openspec/changes/qualify-semengine-alpha11/` (design D1–D7, approved by the judge at `sha256:4d8069186ba5`,
 PR #55 comment 7391387097). Run on 2026-12-03 by claude (opus, high).
 
-**Status: the workload qualifies with no regression, and #30 stays blocked on holds.** On every throughput and
+**Status: the workload qualifies with no regression. Every hold is closed or waived by the owner by number, and #30 awaits an approving review of PR #55.** On every throughput and
 latency measure, SemEngine (B) is either equal to the frozen SemStreams build (A) or better in both pairs with
-separated ranges. Every hard floor passes, and the carried WebSocket disconnect is gone. #30 cannot close yet:
-SemEngine #871 (hold 2, readiness under load) is an open hold that needs closure or the owner's waiver by number.
-The owner waived SemEngine #836 and #867 by number ([#30 comment](https://github.com/C360Studio/semboids/issues/30#issuecomment-7392580342)); see *Holds*.
+separated ranges. Every hard floor passes, and the carried WebSocket disconnect is gone. Every SemEngine hold is
+waived by the owner by number: #836 and #867 ([#30 comment](https://github.com/C360Studio/semboids/issues/30#issuecomment-7392580342)) and #871, which is hold 2 ([#30 comment](https://github.com/C360Studio/semboids/issues/30#issuecomment-7392597411)).
+The upstream issues stay open; see *Holds*.
 
 ## Exact inputs
 
@@ -190,7 +190,7 @@ writes resumed. I did not read the browser console. The task exited 143 because 
 | Hold | Measured at B | Disposition |
 | --- | --- | --- |
 | 1. Delayed-snapshot resurrection | `TestReclaimedBoidRejectsDelayedPreCullSnapshot` and `TestReusedBoidIDWaitsForItsPredecessorsDelete` pass in the uncached race integration suite. Churn and demo show 0 reclaim failures and 0 fence errors. | Closed under D6. The workload barely exercises it: B's churn windows saw 0 culls (A: 0 and 2) and the demo saw 2. |
-| 2. Cold start at 30Hz | 3/3 cold starts started, healthy, bootstrapped and committing writes, with no no-responder or circuit log. Readiness gauges were 0 (`building`) in all 11 scrapes of each, and in every scrape of all four 1Hz churn runs, on both pins. | **Open**: full readiness unproved (judge, PR #55 comment 7392393605). Filed as [SemEngine #871](https://github.com/C360Studio/semengine/issues/871). Owed by the owner: closure, or a waiver naming #871 |
+| 2. Cold start at 30Hz | 3/3 cold starts started, healthy, bootstrapped and committing writes, with no no-responder or circuit log. Readiness gauges were 0 (`building`) in all 11 scrapes of each, and in every scrape of all four 1Hz churn runs, on both pins. | **Waived by the owner** ([#30 comment](https://github.com/C360Studio/semboids/issues/30#issuecomment-7392597411), 2026-12-03, relayed by the coordinator). Full readiness stays unproved (judge, PR #55 comment 7392393605); [SemEngine #871](https://github.com/C360Studio/semengine/issues/871) stays open upstream. |
 | SemEngine #836 (RULE_STATE growth) | RULE_STATE records per churn run: B 978 → 1,911 and 998 → 2,426 (A 826 → 1,365 and 1,022 → 2,716) | **Waived by the owner** ([#30 comment](https://github.com/C360Studio/semboids/issues/30#issuecomment-7392580342), 2026-12-03, relayed by the coordinator; the upstream issue stays open) |
 | SemEngine #867 (missing applied-sequence record held silently) | `reclaims_pending` max 0 and final 0 in both B churn runs; no applied-sequence warning (only a benign orphaned-port finding and the handler registration line). These observations cannot tell a missing record from ordinary waiting. | **Waived by the owner** ([#30 comment](https://github.com/C360Studio/semboids/issues/30#issuecomment-7392580342), 2026-12-03, relayed by the coordinator; the upstream issue stays open) |
 | SemEngine #765 (index plateau after warm restart) | the watermark advanced 1,050 revisions; the longest flat span with work outstanding was 4.08s, at 30 boids over 35s (rerun) | not observed; not a hold |
