@@ -1,4 +1,4 @@
-# SemBoids at 1fbc86a type-checked against SemEngine v0.1.0-alpha.10 (9587d3ecc2c963fabf0a087ead93dd94a67e35e6)
+# SemBoids at 1fbc86a type-checked against SemEngine v0.1.0-alpha.10 (commit 4f67d24913ff9c7d6a1e5431f96b538811b994c3; tag object 9587d3ecc2c963fabf0a087ead93dd94a67e35e6)
 # go1.26.11 darwin/arm64; command per layer: go test -count=1 -tags 'integration qualification' -run '^$' -gcflags=-e ./...
 # Each layer was compiled after scratch-only edits to the layer above (README § Method); nothing here is committed code.
 

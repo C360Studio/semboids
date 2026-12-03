@@ -1,7 +1,8 @@
 # SemEngine port: import crosswalk and acceptance floor
 
 Ledger for #20, part of epic #16. It maps every SemStreams import path SemBoids uses to its SemEngine
-`v0.1.0-alpha.10` destination (`9587d3ecc2c963fabf0a087ead93dd94a67e35e6`, tagged 2026-12-02, re-targeted from
+`v0.1.0-alpha.10` destination (commit `4f67d24913ff9c7d6a1e5431f96b538811b994c3`; annotated tag object
+`9587d3ecc2c963fabf0a087ead93dd94a67e35e6`; tagged 2026-12-02, re-targeted from
 alpha.6 by #35), records the dependency closure and broker image the port inherits, and fixes the acceptance floor
 the port is measured against. SemBoids is read at `1fbc86a`. The SemStreams side is the frozen pin
 `v1.0.0-beta.162.0.20260930150212-8b99efe9c66a` (`docs/migration/shared-pin/pins.json`).
@@ -42,14 +43,14 @@ unless the row says otherwise. File:line references are to SemEngine at the tag;
 | 3 | `graph` | `EntityState`, `ExactEntity`, `UnmarshalEntityState` | Changed | `UnmarshalEntityState(key, data, entity)` takes the key (`graph/entity_predicate_contract.go:288`); `EntityState.Version` removed (`graph/types.go:23`); `ExactEntity.KVRevision` JSON tag `kvRevision` → `kv_revision` (`graph/exact_entity.go:17`) | `internal/api/graphstream_decode.go:32`; `Version` in `internal/boidgraph/neighbor_empty_verify_test.go:155`, `snapshot_integration_test.go:148` (masked in the compile by fixture errors) | #24 |
 | 4 | `graph/clustering` | `Community`(t), `NewLPADetector`(t) | Changed | `NewLPADetector` removed; `Community.Members` → `MemberCount` (`graph/clustering/types.go:26`) | `internal/boidgraph/lpa_unit_test.go:89,158`, `clustering_spike_integration_test.go:253` | #27 |
 | 5 | `message` | `NewBaseMessage`, `NewGenericJSON`, `Triple`, `Type`, `NewDecoder`(t) | Compatible | `Triple.IsExpired` removed; SemBoids does not call it | — | — |
-| 6 | `metric` | `MetricsRegistry`, `NewMetricsRegistry` | Changed | `RegisterCounter`, `RegisterGauge`, `RegisterHistogram` and the `*Vec` forms removed; use `metric.RegisterOrGet[C]` (`metric/registry.go:29`) | `internal/boidgraph/metrics.go:47-150`; `internal/api/graphstream_metrics.go:44,52`; `internal/sim/lifecycle.go:350-358` | #24 |
+| 6 | `metric` | `MetricsRegistry`, `NewMetricsRegistry` | Changed | `RegisterCounter`, `RegisterGauge`, `RegisterHistogram` and the `*Vec` forms removed; use `metric.RegisterOrGet[C]` (`metric/registry.go:29`). Substrate metrics are renamed `semengine_*`, which breaks SemBoids' metric consumers silently (see *Metric consumers* below) | `internal/boidgraph/metrics.go:47-150`; `internal/api/graphstream_metrics.go:44,52`; `internal/sim/lifecycle.go:350-358`; consumers `cmd/sweep/main.go:466,476`, `scripts/qualification/load.py:26-37,174` | #24 (registration), #30 (consumer mapping) |
 | 7 | `natsclient` | `Client`, `NewClient`, `ClientOption`, `WithMetrics`, `Subscription`; test: `NewTestClient`, `TestClient`, `WithE2EDefaults`, `WithStreams`, `TestStreamConfig` | Changed | All five test helpers removed; SemEngine's broker fixture is internal (`internal/harness/natsfixture`). Production methods SemBoids calls all compile; removed `Client` methods (`Request*`, `PublishToStreamAsync*`, `OnHealthChange`, …) are not called | 12 test files (not 23 as #21 estimated) | #21 |
 | 8 | `output/websocket` | `Register` | Changed (config) | `Register` unchanged (`output/websocket/websocket.go:125`); `delivery_mode` is refused (`output/websocket/config.go:29`) | `configs/flock.json:240` | #25 |
 | 9 | `payloadbuiltins` | `Register` | **Absent** | Aggregator not ported. Per-package calls exist at **both** pins, so #22 can land on `main`: `message.RegisterPayloads` (pin `message/generic_json.go:28`; tag `:33`), `lifecycle.RegisterPayloads` (pin `pkg/lifecycle/harness_entity.go:65`; tag `:67`), `inference.RegisterPayloads` (`graph/inference/container_entity.go:62` at both). The pin aggregator also registers agentic, gated-DAG, objectstore and governance payloads, which SemBoids never decodes | `cmd/semboids/main.go:173`; 9 test files (not 19 as #22 estimated) | #22 |
 | 10 | `payloadregistry` | `New`, `Registry`, `Registration` | Changed (tests) | `GetRegistration` and `IndexingProfileFor` take `types.Type`, not `string` (`payloadregistry/registry.go:341`) | `internal/boidgraph/payload_test.go:118`; `internal/zone/payload_test.go:110` | #24 |
 | 11 | `pkg/graphview` | `New`, `View`, `Snapshot`, `Subscription`, `Delta*`, `DecodeFunc`, `EntryMeta`, `Hooks`, `WatcherSource`, `WithHooks`, `WithTickInterval`, `Entry`(t) | Changed | `Start`/`Stop` → blocking `Run(ctx)` (`pkg/graphview/view.go:225`); `CaughtUp`, `AppliedRevision`, `Poisoned` removed (SemBoids uses `WaitCaughtUp`, kept at `view.go:336`); `Hooks.OnTick` removed (`view.go:62`), `EntryMeta.Revision` removed (`view.go:25`), `Snapshot.Sequence` removed (`delta.go:80`); none of the three is read | `internal/api/graphstream_views.go:121,124,164,166` | #24 |
 | 12 | `pkg/lifecycle` | `NewManager`, `Participant`, `Transitions`, `Workflow`, `ErrAlreadyExists`, `Manager`(t), `TransitionSourceComponent`(t) | Compatible | `Manager.Watch`/`WatchEvents` take a callback (`pkg/lifecycle/manager_query.go:165,197`); SemBoids uses a raw KV watch instead. `ErrUpdateRetriesExhausted` becomes classified transient (`errors.go:129`); not matched. The manager now reaches components through a closure (row 1) and the rule processor through `rule.Extensions` (row 18) | — | — |
-| 13 | `pkg/projection` | `NewMutationClient`, `MutationClient`(t), `MutationClientConfig`, `Contract`, `PredicateGroup`, `ModeReconcile`, `ReconcileMutation`, `DeleteMutation`, `CreateMutation`(t), `MutationReceipt`, `MutationError*`, `MutationMetadata`(t) | Changed (behavior) | Every operation refuses an empty `Metadata.Source`, and Reconcile replaces only that source's statements (`pkg/projection/mutation_client.go:342-346`); `MutationReceipt.Commit` removed (`mutation_types.go:89`), not read; `ReconcileMutation.ExpectedRevision` added (`mutation_types.go:44`) | `internal/boidgraph/publisher.go:207` (`clearNeighbors`, no metadata) | #26 |
+| 13 | `pkg/projection` | `NewMutationClient`, `MutationClient`(t), `MutationClientConfig`, `Contract`, `PredicateGroup`, `ModeReconcile`, `ReconcileMutation`, `DeleteMutation`, `CreateMutation`(t), `MutationReceipt`, `MutationError*`, `MutationMetadata`(t) | Changed (behavior) | Create, Append and Reconcile refuse an empty `Metadata.Source` (`canonicalizeTriples`, `pkg/projection/mutation_client.go:342-346`, reached from Create at `:136` and Reconcile/Append at `:287`), and Reconcile replaces only that source's statements; the fenced `Delete` sends entity and expected revision only and never reaches that check (`:231-238`), so the cull reclaim at `internal/sim/lifecycle.go:191` is unaffected; `MutationReceipt.Commit` removed (`mutation_types.go:89`), not read; `ReconcileMutation.ExpectedRevision` added (`mutation_types.go:44`) | `internal/boidgraph/publisher.go:207` (`clearNeighbors` reconcile, no metadata) | #26 |
 | 14 | `pkg/types` | `EntityDomainDelegation` | Compatible | — | — | — |
 | 15 | `processor/graph-clustering` | `Register` | Changed (config, semantics) | `Register` unchanged (`processor/graph-clustering/component.go:136`); `batch_size`, `enable_llm`, `entity_id_edges`, `min_community_size` refused (`config.go:172`); communities are entity-ID prefix groups with no members (ADR-099) | `configs/flock.json` graph-clustering; `internal/api/graphstream_decode.go:72-87` reads `members` into a local struct and would get none, silently | #27 (removed, ruled in #19) |
 | 16 | `processor/graph-index` | `Register` | Compatible | `Register` unchanged (`processor/graph-index/component.go:176`); `coalesce_ms` and `ports` declare cleanly | — | — |
@@ -78,8 +79,26 @@ Each of these passes the compiler. #24 must change them deliberately, and its re
   `Processor.ApplyRules`.
 - **`internal/api/graphstream_decode.go:72-87`** decodes community `members` into its own struct; SemEngine
   records carry `member_count` only, so the graph pane would color nothing. #27 removes this reader.
-- **`internal/boidgraph/publisher.go:207`** reconciles without `Metadata.Source`: refused at the tag, and a source
+- **`internal/boidgraph/publisher.go:207`** reconciles without `Metadata.Source`: refused at the tag (Create, Append
+  and Reconcile check it; the fenced Delete does not), and a source
   that does not match the snapshot lane's would remove nothing, silently (#26).
+
+### Metric consumers that lose measurements silently
+
+SemStreams-named substrate series do not exist at the tag. Two SemBoids consumers read them by exact name:
+
+- **`cmd/sweep/main.go:466,476`** reads `semstreams_datamanager_entities_updated_total`,
+  `semstreams_graph_ingest_*_rejections_total` and `semstreams_graph_index_events_processed_total`. `sumSeries`
+  (`:289`) returns 0 for an absent family, so a working graph reports zero ingest and index throughput.
+- **`scripts/qualification/load.py:26-37`** maps the same names plus `semstreams_websocket_*`, and its admission
+  check at `:174` expects `semstreams_{graph_ingest,graph_index}_{bootstrap_complete,readiness,lag}`.
+
+At the tag the counters are `semengine_datamanager_entities_updated_total`
+(`processor/graph-ingest/metrics.go:11-13`) and `semengine_graph_index_events_processed_total`
+(`processor/graph-index/metrics.go:12,28-30,47`). A name search over `processor/` finds no `readiness`, `lag` or
+`bootstrap_complete` metric family at the tag; bootstrap state is in the `GRAPH_STATUS` record
+(`graph/index_status.go:55`). **#30 owns the counter and readiness mapping** for both consumers: each mapped series
+shows nonzero samples in each arm, and an absent family is reported as missing, never as a measured zero.
 
 ### Configuration probe
 
@@ -106,14 +125,16 @@ CI's Go version and cross-compile job move with the `go` directive in #24.
 | Where | Image |
 | --- | --- |
 | SemEngine's single fixture pin at the tag | `nats:2.15.0-alpine@sha256:ac8f88a6494bffc2c2a5289a0ca61cb28a9145c11ba5677cf24265d07f46d8d4` (`internal/harness/natsfixture/nats-image:6`) |
-| Frozen-pin integration baseline (`NewTestClient`) | `nats:2.14-alpine@sha256:4063edae0717ba5f7501bfde75f97fd9b57f5b93597b92c70b6a6fbbf6a74e06` (`shared-pin/target/README.md`) |
+| Frozen-pin integration suite (`NewTestClient`) | `nats:2.14-alpine@sha256:4063edae0717ba5f7501bfde75f97fd9b57f5b93597b92c70b6a6fbbf6a74e06` (`shared-pin/target/README.md`) |
+| Frozen-pin stable and churn workloads | `nats@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6`, the local `nats:2.12-alpine` (`shared-pin/performance/metrics.md:102-103`; `image` in all eight `performance/summaries/steady-state--*-manifest.json`) |
 | `task dev:nats:start`, CI `docker pull` | `nats:2.12-alpine` (`taskfiles/dev.yml:52`, `.github/workflows/ci.yml:48`) |
 
-**The port qualifies on `nats:2.15.0-alpine@sha256:ac8f88a6…d8d4`**, the image SemEngine tests on. #21's fixture
-pins that digest on `main`, which also checks that the frozen SemStreams pin runs on it. #30 runs both
+**Planned matched-run image: `nats:2.15.0-alpine@sha256:ac8f88a6…d8d4`**, the image SemEngine tests on. #21's
+fixture pins that digest on `main`, which also checks that the frozen SemStreams pin runs on it. #30 runs both
 interleaved arms on that one image, so the ratio measures the substrate and not the broker (shared-pin measurement
-obligation: "immutable broker image constant"). The frozen-pin numbers below were taken on 2.14 and are the floor's
-reference, not #30's comparison arm.
+obligation: "immutable broker image constant"). The floor's test counts were taken on 2.14 and its workload numbers
+on 2.12 (`b270f5e2…`). They are the floor's reference, not #30's comparison arm; reproducing them means using those
+images.
 
 ## Acceptance floor
 
@@ -146,15 +167,24 @@ tests, #27) leave these counts; #30 reconciles the counts by test name, not by t
 | Physics FPS; KV latency p50 / p99 | 29.995, 0.117s / 0.401s ; 29.997, 0.117s / 0.445s |
 | Successful spawns; observed culls | 225, 1 / 225, 6 |
 
-**Known defects carried on both pins**, which the port need not fix and must not make worse:
+**Baseline behavior the port may carry** (observed on both pins; the port must not make it worse):
 
 - WebSocket observers close with code 1006 at about 60s of connection age and reconnect after 0.50s, missing
   **15** expected ticks per measured window (max WebSocket gap 0.53–0.54s).
-- A held pre-cull snapshot recreates a reclaimed boid (hold 1: design #23, implementation #37).
-- High-load cold start can open the shared NATS circuit breaker before graph providers finish starting (hold 2,
-  measured in #30).
 - `predator-flee` publish actions hit the firing cap (3/3) in every churn run. At the tag the cap never resets
   (row 18), so #29 decides on `max_iterations: 0`.
+
+**Qualification holds, not tolerated.** #17 carried both forward. #30 is done only when each is closed, or filed in
+SemEngine and waived by the owner by number (#30: "every hold is either closed or filed in SemEngine and waived by
+the owner by number"; "no open hold").
+
+- **Hold 1, delayed-snapshot resurrection**, observed on **both** pins: a pre-cull snapshot held past the fenced
+  delete recreates the reclaimed boid (`shared-pin/target/README.md:11-13`; the separately tagged qualification test
+  fails on both). Design #23, implementation #37.
+- **Hold 2, cold start at load**, observed on the **frozen target pin only**: the first 30Hz cold start opened the
+  shared NATS circuit breaker before graph providers finished starting (`shared-pin/target/README.md:10-11`,
+  design D8; `performance/results.md` § Aborted load campaign). The beta.160 trial just before it started cold at
+  load and completed; no corresponding failure is recorded on beta.160. #30 measures it on SemEngine.
 
 ## D7 capabilities and the issue that qualifies each
 
@@ -170,4 +200,4 @@ named and is proven by #30's full workload qualification.
 | Clustering | #27 (flocks derived in SemBoids, ruled in #19) | 4, 15 |
 | Transport | #21 (fixture), #24 (`graphview.Run`), #25 (WebSocket config) | 7, 8, 11 |
 | Host/operations | #24 (composition root, pprof, config stop), #25 (strict decoders); hold 2 in #30 | 1, 2, 19 |
-| Measurement | #24 (`RegisterOrGet`), #33 (sim self-measurement), #30 | 6 |
+| Measurement | #24 (`RegisterOrGet`), #33 (sim self-measurement), #30 (sweep and qualification metric-name mapping) | 6 |
