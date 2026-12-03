@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
 	"github.com/c360studio/semstreams/message"
-	"github.com/c360studio/semstreams/natsclient"
 	"github.com/c360studio/semstreams/payloadregistry"
 	"github.com/c360studio/semstreams/pkg/projection"
 	graphindex "github.com/c360studio/semstreams/processor/graph-index"
@@ -44,14 +44,10 @@ import (
 // The publish here is deliberately the RAW stream path (PublishToStreamWithAck),
 // bypassing Publisher.clearNeighbors, so it measures the substrate's merge
 // semantics alone.
-//
 // spec: graph-snapshots / Neighbor sets replace on each snapshot
 func TestNeighborEmptyGate(t *testing.T) {
-	tc := natsclient.NewTestClient(t,
-		natsclient.WithE2EDefaults(),
-		natsclient.WithStreams(natsclient.TestStreamConfig{
-			Name: "ENTITY", Subjects: []string{"entity.>"},
-		}))
+	nc := natstest.New(t)
+	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
 
@@ -68,7 +64,7 @@ func TestNeighborEmptyGate(t *testing.T) {
 		t.Fatalf("register graph-index: %v", err)
 	}
 	deps := component.Dependencies{
-		NATSClient:      tc.Client,
+		NATSClient:      nc,
 		Logger:          slog.Default(),
 		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},
 		PayloadRegistry: payloadReg,
@@ -118,12 +114,12 @@ func TestNeighborEmptyGate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("marshal boid %d: %v", id, err)
 		}
-		if _, err := tc.Client.PublishToStreamWithAck(ctx, boidgraph.IngestSubject, data); err != nil {
+		if _, err := nc.PublishToStreamWithAck(ctx, boidgraph.IngestSubject, data); err != nil {
 			t.Fatalf("publish boid %d: %v", id, err)
 		}
 	}
 
-	esBucket, err := tc.Client.WaitForBucket(ctx, "ENTITY_STATES", 30*time.Second)
+	esBucket, err := nc.WaitForBucket(ctx, "ENTITY_STATES", 30*time.Second)
 	if err != nil {
 		t.Fatalf("ENTITY_STATES: %v", err)
 	}
@@ -159,7 +155,7 @@ func TestNeighborEmptyGate(t *testing.T) {
 	// dot-separated tokens, with the source ID in positions [6:12]. Match on
 	// that exact run so a boid appearing in the TARGET position is not counted.
 	incomingRowsForSource := func(sourceID string) int {
-		inc, err := tc.Client.WaitForBucket(ctx, "INCOMING_INDEX", 10*time.Second)
+		inc, err := nc.WaitForBucket(ctx, "INCOMING_INDEX", 10*time.Second)
 		if err != nil {
 			return -1
 		}
@@ -226,7 +222,7 @@ func TestNeighborEmptyGate(t *testing.T) {
 	// (ENTITY_STATES + INCOMING). This is the graph-snapshots delta's
 	// "Emptying a neighbor set clears the edges" on beta.160. ---
 	mutations, err := projection.NewMutationClient(projection.MutationClientConfig{
-		NATS:      tc.Client,
+		NATS:      nc,
 		Contracts: []projection.Contract{boidgraph.NeighborContract()},
 	})
 	if err != nil {

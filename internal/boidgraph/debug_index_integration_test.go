@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/natsclient"
 	"github.com/c360studio/semstreams/payloadregistry"
 	graphclustering "github.com/c360studio/semstreams/processor/graph-clustering"
 	graphindex "github.com/c360studio/semstreams/processor/graph-index"
@@ -22,11 +22,8 @@ import (
 // the two disjoint clusters and dump what graph-index actually writes.
 // spec: graph-snapshots / Neighbor sets replace on each snapshot
 func TestDebugDumpOutgoingIndex(t *testing.T) {
-	tc := natsclient.NewTestClient(t,
-		natsclient.WithE2EDefaults(),
-		natsclient.WithStreams(natsclient.TestStreamConfig{
-			Name: "ENTITY", Subjects: []string{"entity.>"},
-		}))
+	nc := natstest.New(t)
+	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
@@ -39,7 +36,7 @@ func TestDebugDumpOutgoingIndex(t *testing.T) {
 	_ = graphindex.Register(registry)
 	_ = graphclustering.Register(registry)
 	deps := component.Dependencies{
-		NATSClient: tc.Client, Logger: slog.Default(),
+		NATSClient: nc, Logger: slog.Default(),
 		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},
 		PayloadRegistry: payloadReg,
 	}
@@ -84,9 +81,9 @@ func TestDebugDumpOutgoingIndex(t *testing.T) {
 		},
 	})
 
-	publishTwoClusters(t, ctx, tc)
+	publishTwoClusters(t, ctx, nc)
 
-	bucket, err := tc.Client.WaitForBucket(ctx, "OUTGOING_INDEX", 30*time.Second)
+	bucket, err := nc.WaitForBucket(ctx, "OUTGOING_INDEX", 30*time.Second)
 	if err != nil {
 		t.Fatalf("OUTGOING_INDEX: %v", err)
 	}
@@ -102,7 +99,7 @@ func TestDebugDumpOutgoingIndex(t *testing.T) {
 	}
 
 	// Is ENTITY_STATES polluted with community entities after detection?
-	es, err := tc.Client.WaitForBucket(ctx, "ENTITY_STATES", 10*time.Second)
+	es, err := nc.WaitForBucket(ctx, "ENTITY_STATES", 10*time.Second)
 	if err == nil {
 		esKeys, _ := es.Keys(ctx)
 		t.Logf("ENTITY_STATES keys (%d): %v", len(esKeys), esKeys)
@@ -114,7 +111,7 @@ func TestDebugDumpOutgoingIndex(t *testing.T) {
 	}
 
 	// Incoming index — the other half of LPA adjacency.
-	if inc, err := tc.Client.WaitForBucket(ctx, "INCOMING_INDEX", 10*time.Second); err == nil {
+	if inc, err := nc.WaitForBucket(ctx, "INCOMING_INDEX", 10*time.Second); err == nil {
 		incKeys, _ := inc.Keys(ctx)
 		t.Logf("INCOMING_INDEX keys (%d):", len(incKeys))
 		for _, k := range incKeys {
@@ -125,7 +122,7 @@ func TestDebugDumpOutgoingIndex(t *testing.T) {
 	}
 
 	// Raw COMMUNITY_INDEX entries: keys + full values. Poll until populated.
-	ci, err := tc.Client.WaitForBucket(ctx, "COMMUNITY_INDEX", 20*time.Second)
+	ci, err := nc.WaitForBucket(ctx, "COMMUNITY_INDEX", 20*time.Second)
 	if err != nil {
 		t.Fatalf("COMMUNITY_INDEX: %v", err)
 	}

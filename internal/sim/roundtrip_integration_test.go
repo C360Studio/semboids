@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/natsclient"
 	"github.com/c360studio/semstreams/payloadregistry"
 	rule "github.com/c360studio/semstreams/processor/rule"
 	"github.com/c360studio/semstreams/types"
@@ -64,7 +64,7 @@ func startRoundTrip(t *testing.T, ctx context.Context, ruleEnabled bool) <-chan 
 	t.Helper()
 	// E2E defaults: JetStream + KV, which the rule processor's stateful
 	// evaluator (RULE_STATE bucket) needs to execute on_enter actions.
-	tc := natsclient.NewTestClient(t, natsclient.WithE2EDefaults())
+	nc := natstest.New(t)
 
 	payloadReg := payloadregistry.New()
 	if err := payloads.Register(payloadReg); err != nil {
@@ -80,7 +80,7 @@ func startRoundTrip(t *testing.T, ctx context.Context, ruleEnabled bool) <-chan 
 	}
 
 	deps := component.Dependencies{
-		NATSClient:      tc.Client,
+		NATSClient:      nc,
 		Logger:          slog.Default(),
 		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},
 		PayloadRegistry: payloadReg,
@@ -132,7 +132,7 @@ func startRoundTrip(t *testing.T, ctx context.Context, ruleEnabled bool) <-chan 
 	simLC, _ := component.AsLifecycleComponent(simInst)
 
 	frames := make(chan [][]float64, 256)
-	if _, err := tc.Client.Subscribe(ctx, DefaultSubject, func(_ context.Context, msg *natspkg.Msg) {
+	if _, err := nc.Subscribe(ctx, DefaultSubject, func(_ context.Context, msg *natspkg.Msg) {
 		var f struct {
 			Boids [][]float64 `json:"boids"`
 		}
