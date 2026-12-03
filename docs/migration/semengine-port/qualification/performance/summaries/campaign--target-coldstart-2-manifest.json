@@ -1,0 +1,39 @@
+{
+  "binary": "/tmp/q30/bin/semboids-B",
+  "source": "/tmp/q30/src/B",
+  "label": "target-coldstart-2",
+  "out": "/tmp/q30/runs/campaign/target-coldstart-2",
+  "substrate": "semengine",
+  "profile": "stable",
+  "activate_after_readiness": false,
+  "slow_client": false,
+  "hz": 30.0,
+  "churn_hz": 0.0,
+  "boids": 200,
+  "seed": 1,
+  "warmup": 20.0,
+  "window": 30.0,
+  "interval": 5,
+  "nats_port": 44222,
+  "monitor_port": 48222,
+  "api_port": 38080,
+  "ws_port": 38081,
+  "metrics_port": 39090,
+  "image": "nats:2.15.0-alpine@sha256:ac8f88a6494bffc2c2a5289a0ca61cb28a9145c11ba5677cf24265d07f46d8d4",
+  "binary_sha256": "67f68281f2c0d8c8d7182ec46f7bfc31207c1f84881fda9bbebe8dc4afa37258",
+  "started_utc": "2026-12-03T20:51:28Z",
+  "platform": [
+    "Darwin",
+    "Cobys-MBP.localdomain",
+    "25.5.0",
+    "Darwin Kernel Version 25.5.0: Tue Jun  9 22:28:29 PDT 2026; root:xnu-12377.121.10~1/RELEASE_ARM64_T6030",
+    "arm64"
+  ],
+  "logical_cpu_count": 12,
+  "load_start": [
+    8.06689453125,
+    7.0517578125,
+    5.51416015625
+  ],
+  "go_version_m": "/tmp/q30/bin/semboids-B: go1.26.11\n\tpath\tgithub.com/c360studio/semboids/cmd/semboids\n\tmod\tgithub.com/c360studio/semboids\t(devel)\t\n\tdep\tgithub.com/beorn7/perks\tv1.0.1\th1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=\n\tdep\tgithub.com/c360studio/semengine\tv0.1.0-alpha.11\th1:vdi9/zL6QQmt2B0VbxXLLIoXWp01LtVfR5Xv8OxgT2M=\n\tdep\tgithub.com/cespare/xxhash/v2\tv2.3.0\th1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=\n\tdep\tgithub.com/google/uuid\tv1.6.0\th1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=\n\tdep\tgithub.com/gorilla/websocket\tv1.5.4-0.20240701034025-d67f41855da4\th1:PYKzliEgITjLJoJqbV90S0YRaG8LNAsICH6fp6MApC0=\n\tdep\tgithub.com/joho/godotenv\tv1.5.1\th1:7eLL/+HRGLY0ldzfGMeQkb7vMd0as4CfYvUVzLqw0N0=\n\tdep\tgithub.com/klauspost/compress\tv1.20.4\th1:dD0v/bvxtjCBqQu6sx1TNWkalEY5lNTIe+HY9w8TeNI=\n\tdep\tgithub.com/munnerz/goautoneg\tv0.0.0-20191010083416-a7dc8b61c822\th1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA=\n\tdep\tgithub.com/nats-io/nats.go\tv1.55.0\th1:Ng8QKHdvdHIWoaiq0+d/aH1BWkxvcJxWJ0Y/9BPKx3M=\n\tdep\tgithub.com/nats-io/nkeys\tv0.4.17\th1:JAJrlDhOyQqOt0a1eg4cbIZ1Kc7+vmkCigAltpwQpVA=\n\tdep\tgithub.com/nats-io/nuid\tv1.0.1\th1:5iA8DT8V7q8WK2EScv2padNa/rTESc1KdnPw4TC2paw=\n\tdep\tgithub.com/prometheus/client_golang\tv1.25.0\th1:cDtW1TcFsMi1RJc8khwCKB4VhzwV04aKqbYtNOXuiK0=\n\tdep\tgithub.com/prometheus/client_model\tv0.6.3\th1:O0jaTVAYNxTHYInEPFJt5I3+sN8zqBtVMPTB1qyxiEo=\n\tdep\tgithub.com/prometheus/common\tv0.72.0\th1:tAYsE+sPJxIncDAobm4H5aQjmox9ZxEIIqPbiffa8G4=\n\tdep\tgithub.com/robfig/cron/v3\tv3.0.1\th1:WdRxkvbJztn8LMz/QEvLN5sBU+xKpSqwwUO1Pjr4qDs=\n\tdep\tgolang.org/x/crypto\tv0.58.0\th1:COkYLr4k7nDI4r6QtMML2AfzeIswWHAJthLS6K/M/54=\n\tdep\tgolang.org/x/net\tv0.62.0\th1:18ELalfM5+XNRwzM2nYqXsZQ9ByS1uhj2O/U7+5jqRY=\n\tdep\tgolang.org/x/sys\tv0.50.0\th1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=\n\tdep\tgolang.org/x/text\tv0.43.0\th1:1QivrlhwAsnMOcqgOdl9my7s9OyZl8O5/UGUTJVXoWc=\n\tdep\tgoogle.golang.org/protobuf\tv1.36.12\th1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=\n\tdep\tgopkg.in/yaml.v3\tv3.0.1\th1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\t-trimpath=true\n\tbuild\tCGO_ENABLED=1\n\tbuild\tGOARCH=arm64\n\tbuild\tGOOS=darwin\n\tbuild\tGOARM64=v8.0\n"
+}

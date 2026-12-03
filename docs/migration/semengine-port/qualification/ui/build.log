@@ -1,0 +1,57 @@
+
+> semboids-ui@0.0.1 build
+> vite build
+
+vite v7.3.6 building ssr environment for production...
+transforming...
+✓ 159 modules transformed.
+rendering chunks...
+vite v7.3.6 building client environment for production...
+transforming...
+✓ 206 modules transformed.
+rendering chunks...
+computing gzip size...
+.svelte-kit/output/client/_app/version.json                         0.03 kB │ gzip:  0.05 kB
+.svelte-kit/output/client/.vite/manifest.json                       3.89 kB │ gzip:  0.73 kB
+.svelte-kit/output/client/_app/immutable/assets/2.B0zH3-P1.css      6.38 kB │ gzip:  1.50 kB
+.svelte-kit/output/client/_app/immutable/assets/0.CrntWyKQ.css     11.46 kB │ gzip:  2.42 kB
+.svelte-kit/output/client/_app/immutable/entry/start.Pc9lm2GZ.js    0.08 kB │ gzip:  0.09 kB
+.svelte-kit/output/client/_app/immutable/nodes/0.LP9kpYE_.js        0.36 kB │ gzip:  0.26 kB
+.svelte-kit/output/client/_app/immutable/nodes/1.BbMUlP3z.js        0.51 kB │ gzip:  0.33 kB
+.svelte-kit/output/client/_app/immutable/chunks/erQOtOcC.js         1.22 kB │ gzip:  0.69 kB
+.svelte-kit/output/client/_app/immutable/chunks/wbPk3Yxo.js         1.37 kB │ gzip:  0.66 kB
+.svelte-kit/output/client/_app/immutable/chunks/oaeKXNRz.js         1.55 kB │ gzip:  0.68 kB
+.svelte-kit/output/client/_app/immutable/chunks/D_-cBpy7.js         2.02 kB │ gzip:  1.12 kB
+.svelte-kit/output/client/_app/immutable/entry/app.wQazOKJJ.js      5.40 kB │ gzip:  2.52 kB
+.svelte-kit/output/client/_app/immutable/chunks/DQ172AOg.js         6.13 kB │ gzip:  2.09 kB
+.svelte-kit/output/client/_app/immutable/chunks/DlV4VF3F.js         6.24 kB │ gzip:  2.87 kB
+.svelte-kit/output/client/_app/immutable/nodes/2.DKWnaz0Q.js       25.02 kB │ gzip: 10.02 kB
+.svelte-kit/output/client/_app/immutable/chunks/DrC2gJR4.js        31.78 kB │ gzip: 12.49 kB
+.svelte-kit/output/client/_app/immutable/chunks/B-JxzMXp.js        36.60 kB │ gzip: 13.44 kB
+.svelte-kit/output/client/_app/immutable/chunks/CMFsgsSx.js        61.53 kB │ gzip: 11.55 kB
+.svelte-kit/output/client/_app/immutable/chunks/D1Ky9e2K.js       100.53 kB │ gzip: 27.17 kB
+✓ built in 488ms
+.svelte-kit/output/server/.vite/manifest.json                           2.83 kB
+.svelte-kit/output/server/_app/immutable/assets/_page.B0zH3-P1.css      6.38 kB
+.svelte-kit/output/server/_app/immutable/assets/_layout.CrntWyKQ.css   11.46 kB
+.svelte-kit/output/server/chunks/false.js                               0.04 kB
+.svelte-kit/output/server/entries/pages/_layout.svelte.js               0.17 kB
+.svelte-kit/output/server/env.js                                        0.23 kB
+.svelte-kit/output/server/internal.js                                   0.35 kB
+.svelte-kit/output/server/chunks/server.js                              0.62 kB
+.svelte-kit/output/server/chunks/utils2.js                              1.09 kB
+.svelte-kit/output/server/entries/fallbacks/error.svelte.js             1.38 kB
+.svelte-kit/output/server/chunks/internal.js                            3.25 kB
+.svelte-kit/output/server/chunks/exports.js                             7.02 kB
+.svelte-kit/output/server/entries/pages/_page.svelte.js                15.68 kB
+.svelte-kit/output/server/chunks/utils.js                              34.22 kB
+.svelte-kit/output/server/remote-entry.js                              36.86 kB
+.svelte-kit/output/server/chunks/index.js                              38.37 kB
+.svelte-kit/output/server/chunks/root.js                               86.61 kB
+.svelte-kit/output/server/index.js                                    130.90 kB
+✓ built in 1.83s
+
+Run npm run preview to preview your production build locally.
+
+> Using @sveltejs/adapter-node
+  ✔ done

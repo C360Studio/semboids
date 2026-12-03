@@ -1,0 +1,51 @@
+{
+  "build": "84eb826 (SemEngine v0.1.0-alpha.11), started by `task demo` from a git archive of 84eb826. Broker: semboids-demo-nats (nats:2.12-alpine). It was created about 5 s earlier by a first, direct `bash scripts/demo.sh` run that I stopped to rerun through `task demo`, so demo.log line 6 reads 'NATS already running'. No other process used it; it was removed afterwards.",
+  "browser": "Enjoy desktop product browser, http://localhost:5173 (vite dev server)",
+  "steps": [
+    {
+      "utc_offset": "-06:00",
+      "at": "14:58:16",
+      "step": "task demo up",
+      "observed": "\u2713 SemBoids is live; /boids/rules {attract,cull,flee,wind: true}"
+    },
+    {
+      "at": "14:58:2x",
+      "step": "both panes",
+      "observed": "flock canvas with three zones; substrate graph with boids coloured by flock; 200 boids; status 'open'",
+      "screenshot": "01-initial.png"
+    },
+    {
+      "at": "14:58:32",
+      "step": "Predator off",
+      "observed": "backend log 'Zone rules toggled kind=flee enabled=false'; /boids/rules flee:false"
+    },
+    {
+      "at": "14:58:38",
+      "step": "Predator on, + spawn, dial 1->5",
+      "observed": "log toggled enabled=true; 'Graph dial set hz=5'; boids_lifecycle_spawns_total 200->225, refused 0; boids_graph_dial_hz 5; UI 223 boids (2 culls)"
+    },
+    {
+      "at": "14:58:4x",
+      "step": "dial 5->1",
+      "observed": "boids_graph_dial_hz 1; culls_total 2, reclaim_failures 0, reclaim_fence_errors 0, reclaims_pending 0"
+    },
+    {
+      "at": "14:58:52-55",
+      "step": "backend process restart (SIGTERM, new process 3 s later)",
+      "observed": "Observer timing, not a measured reconnect delay: the screenshot at about +13 s still shows the last pre-restart frame (tick 1021); a browser_inspect read at about +15 s showed the new process's frames (200 boids, tick 437). Consistent with the UI's exponential backoff (500 ms base). Later reads confirm recovery.",
+      "screenshot": "02-backend-restart-plus-13s-last-old-frame.png"
+    },
+    {
+      "at": "14:59:27",
+      "step": "broker restart (docker restart semboids-demo-nats)",
+      "observed": "frames resumed (UI tick 3647 vs backend 3773 at the next read); entity updates +200 per second; graph-index lag back to tens; graph pane redrawn",
+      "screenshot": "03-after-broker-restart.png"
+    }
+  ],
+  "not_checked": [
+    "browser console output (no console access from this browser tool)",
+    "frames lost during the broker outage were not counted",
+    "a screenshot of the recovered UI after the backend restart (recovery rests on the inspect text at about +15 s and the later broker-restart screenshot)"
+  ],
+  "note": "Readiness gauges read 0 ('building') at 1 Hz with steady load after the broker restart; the same reading holds throughout every churn run on both pins, so it is not attributed to the restart."
+}

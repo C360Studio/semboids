@@ -97,6 +97,29 @@ def offered_from_frames(rows, start_at, end_at, tick_hz, graph_hz):
             'boundary_caveat': 'frame receipt vs scrape boundaries can shift one snapshot'}
 
 
+def stream_messages(jsz, name):
+    """Records in a stream (a KV bucket is stream KV_<bucket>); None when the stream is absent."""
+    try:
+        return stream(jsz, name)['state']['messages']
+    except ValueError:
+        return None
+
+
+def residual_risks(directory, js_start, js_end):
+    """D6 hold rows: RULE_STATE records (SemEngine #836) and pending reclaims (#867, add-cull-fence D5)."""
+    pending = []
+    for path in sorted(directory.glob('[0-9][0-9][0-9]-*.prom')):
+        pending.append(load.total(load.exposition(path.read_text()), 'boids_lifecycle_reclaims_pending'))
+    known = [value for value in pending if value is not None]
+    sequence_logs = [line for line in (directory / 'semboids.log').read_text().splitlines()
+                     if 'applied' in line.lower() and 'sequence' in line.lower()]
+    return {'rule_state_records': {'start': stream_messages(js_start, 'KV_RULE_STATE'),
+                                   'end': stream_messages(js_end, 'KV_RULE_STATE')},
+            'reclaims_pending': {'samples': len(pending), 'missing_samples': len(pending) - len(known),
+                                 'max': max(known, default=None), 'final': pending[-1] if pending else None},
+            'applied_sequence_log_lines': sequence_logs}
+
+
 def analyze(directory):
     summary = json.loads((directory / 'summary.json').read_text())
     start_path = next(directory.glob('*-start.json'))
@@ -124,14 +147,17 @@ def analyze(directory):
             key = '|'.join(str(event.get(field, '')) for field in ['level', 'msg', 'reason'])
             events[key] = events.get(key, 0) + 1
     findings['measurement_warn_error_events'] = events
+    manifest = json.loads((directory / 'manifest.json').read_text())
+    substrate = manifest['substrate']
     prom_start = load.exposition(start_path.with_suffix('.prom').read_text())
     prom_end = load.exposition(end_path.with_suffix('.prom').read_text())
+    critical = [*load.counters(substrate).values(), load.family(substrate, load.POISON)]
     findings['critical_counters_start_end'] = {
-        name: {'start': load.total(prom_start, name), 'end': load.total(prom_end, name)}
-        for name in [*load.COUNTERS.values(), 'semstreams_graph_ingest_poisoned_entities']}
-    findings['websocket_error_series_end'] = prom_end.get('semstreams_websocket_errors_total')
+        name: {'start': load.total(prom_start, name), 'end': load.total(prom_end, name)} for name in critical}
+    findings['missing_families'] = load.missing_families(prom_start, prom_end, critical)
+    findings['websocket_error_series_end'] = prom_end.get(load.family(substrate, 'websocket_errors_total'))
+    findings.update(residual_risks(directory, js_start, js_end))
     frames = json.loads((directory / 'frames.json').read_text())
-    manifest = json.loads((directory / 'manifest.json').read_text())
     findings['offered_load'] = offered_from_frames(frames, first['at'], last['at'], 30, manifest['hz'])
     findings['intended_churn_spawns_per_s'] = manifest.get('churn_hz', 0) * 5
     findings['physics_hashes'] = {str(row['tick']): row['boids_sha256']
@@ -145,7 +171,7 @@ def analyze(directory):
         received_ticks = {row['tick'] for row in measured}
         findings['websocket_ticks_missing_against_nats_window'] = len(expected_ticks - received_ticks)
         findings['websocket_coverage_boundary_caveat'] = 'separate receipt timestamps can move one edge tick across boundary'
-        events, reconnect_delays, disconnected_at = [], [], None
+        events, reconnect_delays, connection_ages, disconnected_at, connected_at = [], [], [], None, None
         for line in (directory / 'websocket.log').read_text().splitlines():
             try:
                 stamp, description = line.split(' ', 1)
@@ -156,11 +182,16 @@ def analyze(directory):
                 events.append({'at': at, 'event': description})
             if description.startswith('closed'):
                 disconnected_at = at
-            elif description == 'connected' and disconnected_at is not None:
-                reconnect_delays.append(at - disconnected_at)
-                disconnected_at = None
+                if connected_at is not None:
+                    connection_ages.append({'closed': description, 'age_seconds': at - connected_at})
+            elif description == 'connected':
+                connected_at = at
+                if disconnected_at is not None:
+                    reconnect_delays.append(at - disconnected_at)
+                    disconnected_at = None
         findings['websocket_events_in_window'] = events
         findings['websocket_reconnect_seconds'] = reconnect_delays
+        findings['websocket_connection_ages'] = connection_ages
         findings['websocket_max_gap_seconds'] = max((b['at']-a['at'] for a,b in zip(measured, measured[1:])), default=None)
         findings['websocket_max_age_ms'] = max((row['at']*1000-row['frame_timestamp_ms'] for row in measured), default=None)
     load.save(directory / 'cross-checks.json', findings)

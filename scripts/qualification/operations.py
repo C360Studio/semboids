@@ -36,14 +36,51 @@ def validate_live(rows, graph_state, after_seq, expected_population):
         raise RuntimeError('graph failed to advance')
 
 
+def index_progress_verdict(timeline, stall_seconds=10):
+    """SemEngine #765: judge graph-index's applied watermark, not its event count.
+
+    A plateau is a span where indexed_revision stays flat while target_revision is above it
+    (outstanding work). Events can keep flowing while an earlier pending revision pins the
+    watermark, so event increases alone prove nothing."""
+    rows = [row for row in timeline if 't' in row]
+    if not rows or any(row.get('indexed') is None or row.get('target') is None for row in rows):
+        return dict(verdict='unproved: indexed or target revision missing', longest_plateau_seconds=None)
+    longest, began = 0.0, None
+    for previous, row in zip(rows, rows[1:]):
+        if row['indexed'] <= previous['indexed'] and row['target'] > row['indexed']:
+            began = previous['t'] if began is None else began
+            longest = max(longest, row['t'] - began)
+        else:
+            began = None
+    advanced = rows[-1]['indexed'] - rows[0]['indexed']
+    outstanding = [row['target'] - row['indexed'] for row in rows]
+    if longest >= stall_seconds:
+        verdict = 'plateau with outstanding work'
+    elif advanced > 0:
+        verdict = 'progress'
+    else:
+        verdict = 'unproved: watermark did not move'
+    return dict(verdict=verdict, longest_plateau_seconds=longest, indexed_advanced=advanced,
+                max_outstanding=max(outstanding), final_outstanding=outstanding[-1], stall_seconds=stall_seconds)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--binary', type=Path, required=True)
     p.add_argument('--source', type=Path, required=True)
     p.add_argument('--label', required=True)
     p.add_argument('--out', type=Path, required=True)
+    p.add_argument('--substrate', choices=sorted(load.MODULES), required=True,
+                   help='substrate the binary links; selects metric family names')
     p.add_argument('--only-port-conflict', action='store_true')
     a = p.parse_args()
+    go_version_m = subprocess.check_output(['go', 'version', '-m', str(a.binary)], text=True)
+    load.check_substrate(a.substrate, go_version_m)
+    index_events = load.family(a.substrate, 'graph_index_events_processed_total')
+    index_gauges = {name: load.family(a.substrate, 'graph_index_' + name)
+                    for name in ('bootstrap_complete', 'readiness', 'lag')}
+    index_gauges.update(indexed=load.family(a.substrate, 'graph_index_indexed_revision'),
+                        target=load.family(a.substrate, 'graph_index_target_revision'))
     a.out.mkdir(parents=True, exist_ok=False)
     cfg = json.loads((a.source / 'configs/flock.json').read_text())
     nats_port, monitor_port, api_port, metrics_port, ws_port = 45222, 49222, 48080, 49090, 48081
@@ -56,8 +93,8 @@ def main():
     cfg['components']['frames-websocket']['config']['ports']['outputs'][0]['config']['port'] = ws_port
     load.save(a.out / 'config.json', cfg)
     load.save(a.out / 'manifest.json', {'label': a.label, 'binary_sha256': hashlib.sha256(a.binary.read_bytes()).hexdigest(),
-              'source': str(a.source), 'image': load.IMAGE,
-              'go_version_m': subprocess.check_output(['go', 'version', '-m', str(a.binary)], text=True)})
+              'source': str(a.source), 'image': load.IMAGE, 'substrate': a.substrate,
+              'go_version_m': go_version_m})
     container = 'semboids-ops-' + str(os.getpid())
     monitor = f'http://127.0.0.1:{monitor_port}'
     api = f'http://127.0.0.1:{api_port}/boids'
@@ -116,6 +153,27 @@ def main():
         finally:
             reader.close()
 
+    def warm_restart_index_timeline(started, seconds=35):
+        """SemEngine #765: graph-index watermark progress after a warm restart over retained state."""
+        timeline = []
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            row = {'utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 't': time.monotonic() - started}
+            try:
+                metrics = load.exposition(load.fetch(f'http://127.0.0.1:{metrics_port}/metrics'))
+                row.update(events=load.total(metrics, index_events),
+                           **{k: load.total(metrics, v) for k, v in index_gauges.items()},
+                           entity_states_last_seq=state('warm-restart-index')['last_seq'])
+            except Exception as error:
+                row['error'] = str(error)
+            timeline.append(row)
+            time.sleep(1)
+        load.save(a.out / 'warm-restart-index-timeline.json', timeline)
+        verdict = index_progress_verdict(timeline)
+        record('warm_restart_index_progress', workload_boids=30, window_seconds=seconds, samples=len(timeline),
+               first_sample_seconds_after_restart=timeline[0]['t'] if timeline else None,
+               **verdict, passed=verdict['verdict'] == 'progress')
+
     try:
         subprocess.run(['docker', 'run', '--rm', '-d', '--name', container,
                         '-p', f'127.0.0.1:{nats_port}:4222', '-p', f'127.0.0.1:{monitor_port}:8222',
@@ -126,11 +184,13 @@ def main():
             seq1, tick1 = verify_live('fresh_startup')
             stop(first, 'first_sigterm')
             retained_before = state('before_app_restart')['last_seq']
+            restarted = time.monotonic()
             second = start('app-restart')
             seq2, tick2 = verify_live('retained_application_restart', retained_before)
+            warm_restart_index_timeline(restarted)
             before_broker = state('before_broker_restart')
             before_metrics = load.exposition(load.fetch(f'http://127.0.0.1:{metrics_port}/metrics'))
-            before_index = load.total(before_metrics, 'semstreams_graph_index_events_processed_total')
+            before_index = load.total(before_metrics, index_events)
             subprocess.run(['docker', 'restart', '--time', '5', container], check=True, stdout=subprocess.PIPE)
             load.wait_ready(monitor + '/healthz')
             after_broker = state('after_broker_restart')
@@ -140,7 +200,7 @@ def main():
             def index_progress():
                 raw = load.fetch(f'http://127.0.0.1:{metrics_port}/metrics')
                 (a.out / 'after-broker-reconnect.prom').write_text(raw)
-                current = load.total(load.exposition(raw), 'semstreams_graph_index_events_processed_total')
+                current = load.total(load.exposition(raw), index_events)
                 return current if current is not None and before_index is not None and current > before_index else None
             try:
                 after_index = until(index_progress, timeout=35)

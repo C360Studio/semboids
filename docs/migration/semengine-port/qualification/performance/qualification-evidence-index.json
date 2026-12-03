@@ -1,0 +1,36 @@
+{
+  "archive": "qualification-evidence.tar.gz",
+  "sha256": "5f211b3a6e81bf6122ff2c1b0dc5f112550de12e34eb502c6616ee6a9c5a5f9e",
+  "bytes": 4381658,
+  "included_runs": [
+    "campaign/baseline-churn-1",
+    "campaign/baseline-churn-2",
+    "campaign/baseline-coldstart-1",
+    "campaign/baseline-coldstart-2",
+    "campaign/baseline-coldstart-3",
+    "campaign/baseline-stable-1",
+    "campaign/baseline-stable-2",
+    "campaign/target-churn-1",
+    "campaign/target-churn-2",
+    "campaign/target-coldstart-1",
+    "campaign/target-coldstart-2",
+    "campaign/target-coldstart-3",
+    "campaign/target-stable-1",
+    "campaign/target-stable-2",
+    "operations/baseline",
+    "operations/target",
+    "smoke/baseline",
+    "smoke/target"
+  ],
+  "harness_files": {
+    "aggregate.py": "55ef757fdea53fb2c56dd8d4029a8f17013104b50a5c6863c88518afa1261cba",
+    "analyze.py": "7b1634bbc64d7fbddc428445bc37353b26b238e809b0079b18dc78a329eab5e6",
+    "campaign.py": "0f61df46c3767ec09a73e3111e916059ec1094a577c991efbd7713084562b769",
+    "load.py": "eb20ba23c64cd7f2e604d853263594dea3d076040eb9e708d74bb75b48f52f99",
+    "operations.py": "98d31fda92c540c28b3939e291d4afd60eaed898e2c8612c9d229e46cbdcf9ac",
+    "pack.py": "352742d276498b0bd9b94e6b2706675eaaa15662a46b5260693b46ea894844f8",
+    "test_load.py": "77e8f32287c37223b7e3337d2407ecb825e9620701323bf2c1187643b44edfa6",
+    "test_review_guards.py": "cc6a743e8953089c6867df6b826ce8dd5cec07c48dbcfb6c26a4d65d3c0e0f87",
+    "websocket.mjs": "987de6e0362c8ba54dd9c0a02986c200128182225bb41beb3b46ba245ad8f3bc"
+  }
+}

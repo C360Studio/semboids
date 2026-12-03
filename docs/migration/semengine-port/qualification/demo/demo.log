@@ -1,0 +1,78 @@
+fatal: not a git repository (or any of the parent directories): .git
+task: [demo] bash scripts/demo.sh
+[1;36m▶ Building the backend …[0m
+[1;32m✓ Backend built[0m
+[1;36m▶ Starting an isolated NATS (JetStream) on :24222 …[0m
+[1;32m✓ NATS already running (semboids-demo-nats)[0m
+[1;36m▶ Starting backend (API :8080, frames :8081, metrics :9090) …[0m
+[1;36m▶ Starting UI (SvelteKit dev server) …[0m
+Connecting to NATS... 2026/12/03 14:58:16 INFO Connecting to NATS urls=nats://localhost:24222
+2026/12/03 14:58:16 INFO Successfully connected to NATS urls=nats://localhost:24222
+OK
+2026/12/03 14:58:16 INFO Ensured JetStream streams count=7 archival=0
+time=2026-12-03T14:58:16.676-06:00 level=INFO msg="SemBoids ready" version=dev build_time=unknown
+time=2026-12-03T14:58:16.676-06:00 level=INFO msg="INFO Using existing KV bucket bucket=semengine_config_c360_semboids"
+time=2026-12-03T14:58:16.680-06:00 level=INFO msg="Adopted platform identity" org=c360 stem=semboids platform=semboids-0ade45
+time=2026-12-03T14:58:16.688-06:00 level=INFO msg="Synced configuration from KV" keys=14
+time=2026-12-03T14:58:16.691-06:00 level=INFO msg="lifecycle: registered workflow" workflow=flock.boid pattern=*.*.sim.flock.boid.* phase_count=2 operator_writable_predicates=0 child_workflows=0 reference_predicates=0
+time=2026-12-03T14:58:16.691-06:00 level=INFO msg="Component factories registered" count=5 factories="map[graph-index:0x146912118dc0 graph-ingest:0x146912109b80 rule-processor:0x146912120000 sim:0x14691213d130 websocket:0x146912102a50]"
+time=2026-12-03T14:58:16.694-06:00 level=WARN msg="composition finding" type=orphaned_port component=graph-index port=alias_index message="output port 'alias_index' (watch): optional_index_unwatched"
+time=2026-12-03T14:58:16.694-06:00 level=WARN msg="composition finding" type=orphaned_port component=graph-index port=incoming_index message="output port 'incoming_index' (watch): optional_index_unwatched"
+time=2026-12-03T14:58:16.694-06:00 level=WARN msg="composition finding" type=orphaned_port component=graph-index port=outgoing_index message="output port 'outgoing_index' (watch): optional_index_unwatched"
+time=2026-12-03T14:58:16.694-06:00 level=WARN msg="composition finding" type=orphaned_port component=graph-index port=predicate_index message="output port 'predicate_index' (watch): optional_index_unwatched"
+time=2026-12-03T14:58:16.694-06:00 level=WARN msg="composition finding" type=orphaned_port component=sim port=applied_sequence message="output port 'applied_sequence' (request): optional_api_unused"
+time=2026-12-03T14:58:16.694-06:00 level=INFO msg="composition validated at boot" status=warnings errors=0 warnings=5 components=5 edges=6
+time=2026-12-03T14:58:16.695-06:00 level=INFO msg="Zones published to graph" count=3
+time=2026-12-03T14:58:16.696-06:00 level=INFO msg="INFO Using existing KV bucket bucket=ENTITY_STATES"
+time=2026-12-03T14:58:16.696-06:00 level=INFO msg="graph view attached" service=boids bucket=ENTITY_STATES
+time=2026-12-03T14:58:16.696-06:00 level=INFO msg="resource available" component=graph-index resource=ENTITY_STATES attempt=1
+time=2026-12-03T14:58:16.696-06:00 level=INFO msg="INFO Using existing KV bucket bucket=RULE_STATE"
+time=2026-12-03T14:58:16.701-06:00 level=INFO msg="INFO Using existing KV bucket bucket=GRAPH_STATUS"
+time=2026-12-03T14:58:16.701-06:00 level=INFO msg="INFO Using existing KV bucket bucket=GRAPH_INGEST_APPLIED_SEQ"
+time=2026-12-03T14:58:16.703-06:00 level=INFO msg="INFO Using existing KV bucket bucket=OUTGOING_INDEX"
+time=2026-12-03T14:58:16.705-06:00 level=INFO msg="INFO Using existing KV bucket bucket=INCOMING_INDEX"
+time=2026-12-03T14:58:16.707-06:00 level=INFO msg="INFO Using existing KV bucket bucket=ALIAS_INDEX"
+time=2026-12-03T14:58:16.708-06:00 level=INFO msg="INFO Using existing KV bucket bucket=PREDICATE_INDEX"
+time=2026-12-03T14:58:16.709-06:00 level=INFO msg="INFO Using existing KV bucket bucket=NAME_INDEX"
+time=2026-12-03T14:58:16.710-06:00 level=INFO msg="INFO Using existing KV bucket bucket=GRAPH_INDEX_RECORDS"
+time=2026-12-03T14:58:16.711-06:00 level=INFO msg="INFO Using existing KV bucket bucket=GRAPH_STATUS"
+time=2026-12-03T14:58:16.712-06:00 level=INFO msg="initial build in progress" component=graph-index key=graph-index delivered=0 observed_revision=0 indexed_revision=0
+time=2026-12-03T14:58:16.713-06:00 level=INFO msg="query handlers registered" component=graph-index subjects="[graph.index.query.outgoing graph.index.query.incoming graph.index.query.alias graph.index.query.predicate graph.index.query.predicateList graph.index.query.predicateStats graph.index.query.predicateCompound graph.index.query.byName]"
+time=2026-12-03T14:58:16.714-06:00 level=INFO msg="INFO JetStream consumer acknowledgement policy applied component=graph-ingest port=entity_stream stream=ENTITY consumer=graph-ingest-entity-wildcard policy_source=server requested_max_ack_pending=0 effective_max_ack_pending=1000"
+time=2026-12-03T14:58:16.715-06:00 level=INFO msg="query handlers registered" component=graph-ingest subjects="[graph.ingest.query.entity graph.ingest.query.batch graph.ingest.query.prefix graph.ingest.query.prefixIDs graph.ingest.query.appliedSequence]"
+time=2026-12-03T14:58:16.716-06:00 level=INFO msg="mutation handlers registered" component=graph-ingest subjects="[graph.mutation.entity.create graph.mutation.entity.reconcile graph.mutation.triple.append graph.mutation.entity.delete]"
+time=2026-12-03T14:58:16.716-06:00 level=INFO msg="component started" component=graph-ingest component=graph-ingest start_time=2026-12-03T14:58:16.716-06:00
+time=2026-12-03T14:58:16.716-06:00 level=INFO msg="heartbeat started" service=heartbeat interval=30s
+time=2026-12-03T14:58:16.716-06:00 level=INFO msg="Metrics service started" port=9090 path=/metrics manager_owned=true
+time=2026-12-03T14:58:16.716-06:00 level=INFO msg="System heartbeat" service=heartbeat uptime=0s goroutines=127 components_healthy=5 components_total=5
+time=2026-12-03T14:58:16.716-06:00 level=INFO msg="Boids API handlers registered" service=boids prefix=/boids/
+time=2026-12-03T14:58:16.716-06:00 level=INFO msg="ComponentManager HTTP handlers registered" prefix=/components/
+time=2026-12-03T14:58:16.716-06:00 level=INFO msg="All services started" count=4 port=8080
+time=2026-12-03T14:58:16.716-06:00 level=INFO msg="All services started"
+
+[1;32m✓ SemBoids is live[0m
+[1;35m  →  Open http://localhost:5173[0m
+
+   Flock canvas (left) + the substrate graph (right). Toggle rules,
+   crank the graph dial, and hit "+ spawn" to grow the flock.
+   Ctrl-C to stop.
+
+time=2026-12-03T14:58:22.858-06:00 level=INFO msg="Graph stream client connected" service=boids
+time=2026-12-03T14:58:32.576-06:00 level=INFO msg="Zone rules toggled" service=boids kind=flee rules="[predator-flee predator-clear]" enabled=false
+time=2026-12-03T14:58:38.510-06:00 level=INFO msg="Zone rules toggled" service=boids kind=flee rules="[predator-flee predator-clear]" enabled=true
+time=2026-12-03T14:58:38.571-06:00 level=INFO msg="Spawn wave requested" service=boids n=25 admitted=25
+time=2026-12-03T14:58:38.624-06:00 level=INFO msg="Graph snapshot cadence set" graph_hz=5
+time=2026-12-03T14:58:38.624-06:00 level=INFO msg="Graph dial set" service=boids hz=5
+time=2026-12-03T14:58:46.716-06:00 level=INFO msg="System heartbeat" service=heartbeat uptime=30s goroutines=134 components_healthy=5 components_total=5
+time=2026-12-03T14:58:46.924-06:00 level=INFO msg="Graph snapshot cadence set" graph_hz=1
+time=2026-12-03T14:58:46.924-06:00 level=INFO msg="Graph dial set" service=boids hz=1
+time=2026-12-03T14:58:51.961-06:00 level=INFO msg="Metrics service stopped"
+time=2026-12-03T14:58:51.961-06:00 level=INFO msg="heartbeat stopped" service=heartbeat
+time=2026-12-03T14:58:51.969-06:00 level=INFO msg="component stopped gracefully" component=graph-ingest component=graph-ingest
+time=2026-12-03T14:58:51.972-06:00 level=INFO msg="Graph stream ended; view no longer current" service=boids error="graphview: view stopped"
+time=2026-12-03T14:58:51.974-06:00 level=INFO msg="SemBoids shutdown complete"
+
+[1;36m▶ Stopping demo (backend + UI). NATS left running — 'docker stop semboids-demo-nats' to stop it.[0m
+
+[1;36m▶ Stopping demo (backend + UI). NATS left running — 'docker stop semboids-demo-nats' to stop it.[0m
+task: Failed to run task "demo": exit status 143

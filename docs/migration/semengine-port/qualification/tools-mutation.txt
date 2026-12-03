@@ -1,0 +1,42 @@
+Measuring-tool mutation checks (qualify-semengine-alpha11 tasks 2.1, 2.2), run on 2026-12-03 at the tool commit 80db226.
+
+Go (scripts/ateam mutate, go test -overlay; cmd/sweep/main.go sha256 fda9829e03ee8d9d7c08f1e3ea4514f37b3da726bab58420025f3ebee5cc46a9 before and after):
+  rename: ingestUpdatedMetric = "semstreams_datamanager_entities_updated_total"
+    matched: main_test.go:175: ingested/s = 0, want 50
+    verdict: detection (TestSummarizeReadsSemEngineFamilies)
+  nopresence: ValidWindow without `len(neededMissing) == 0`
+    matched: main_test.go:221: semengine_graph_index_kv_operations_total absent at end: missing=[...] valid=true, want [...] valid=false
+    verdict: detection (TestSummarizeListsMissingFamilies)
+
+Python (cp of scripts/qualification + internal/natstest/nats-image to /tmp, one line mutated in the copy;
+`shasum -a 256 -c` on the real scripts/qualification/load.py: OK; unmutated copy: 13 tests OK):
+  name:    'entity_updates' suffix misspelt 'datamanager_entity_updated_total'
+           FAIL test_semengine_families_read_positive_samples -> detection
+  guard:   check_substrate accepts `substrate in linked` (a second substrate passes)
+           FAIL test_substrate_must_match_the_binary -> detection
+  missing: missing_families uses `and` (absent from one scrape not reported)
+           FAIL test_semengine_families_read_positive_samples -> detection
+A first attempt ran the copies under `python3 -I`, which cannot import sibling modules: invalid (import errors), rerun without -I.
+
+Review round 1 fixes (2026-12-03):
+Go (scripts/ateam mutate; cmd/sweep/main.go unchanged before and after):
+  stream-only: backlog summed by stream="ENTITY" alone (any consumer)
+    verdict: detection (TestSummarizeReadsOnlyGraphIngestBacklog, "busy second consumer")
+  family-presence: hasSeries ignores labels (any sample of the family satisfies presence)
+    verdict: detection (TestSummarizeReadsOnlyGraphIngestBacklog, "unrelated series only")
+Python (copies under /tmp; real aggregate.py and operations.py SHA-256 OK after; unmutated: 17 tests OK):
+  censored: censored-quantile branch disabled       -> FAIL test_censored_quantiles_are_unproved_not_equal: detection
+  hashes:   missing ticks dropped                    -> FAIL test_stable_hashes_report_missing_ticks_apart_from_mismatches: detection
+  plateau:  plateau judged on events, not watermark  -> FAIL test_warm_restart_judges_the_watermark_not_events: detection
+  floors:   missing inputs coerced to 0              -> FAIL test_unavailable_rates_are_unproved_and_other_results_survive: detection
+  zero:     zero-baseline guard removed              -> ERROR (ZeroDivisionError) in the same test: detection
+Archive replay (copy of the campaign): target-churn-1 committed rate set to null and target-stable-2 tick 900 removed:
+  churn committed verdict "unproved: missing observation"; churn p50 still "both new better than both old (separated)";
+  target-churn-1 committed_within_5pct_of_offered None, other floors True; pair commit ratio None;
+  stable hashes "unproved: missing tick" {target-stable-2: [900]}, mismatches [].
+Review round 2 (PR #55 comment 7392767100), Python copies under /tmp in the repo layout; real aggregate.py SHA-256
+61e67734…b4ca2e unchanged after; unmutated copy: 17 tests OK:
+  pairs: per-pair ratio ignores censor flags          -> FAIL test_censored_quantiles_are_unproved_not_equal
+         ([1.0, 1.0] != [None, None]): detection
+  order: missing-observation return before censoring  -> ERROR (KeyError 'censored_runs') in the same test: detection
+Archive replay with the fix: comparison.json reproduced byte for byte (no censored quantile in the campaign).

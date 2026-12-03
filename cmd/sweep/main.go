@@ -12,8 +12,10 @@
 // campaign doc can quote them.
 //
 // A window is valid only when both the egress frame rate and the sim's own
-// tick counter (boids_physics_ticks_total) reach 95% of -tick-hz; an absent
-// counter is invalid, never a pass. After printing the summary, an invalid
+// tick counter (boids_physics_ticks_total) reach 95% of -tick-hz and every
+// substrate family the summary needs is present at both scrapes; an absent
+// counter or family is invalid, never a pass, and every absent family the
+// sweep reads is listed in the summary. After printing the summary, an invalid
 // window exits 3 so a campaign script stops instead of recording it.
 //
 // Usage: go run ./cmd/sweep -hz 30 [-window 90s] [-warmup 30s] [-boids 200]
@@ -43,9 +45,10 @@ import (
 	"github.com/nats-io/nats.go"
 )
 
-// errInvalidWindow reports a window measured with physics below speed (or
-// without the sim's tick counter); the summary has already been printed.
-var errInvalidWindow = errors.New("invalid window: physics below 95% of tick rate or tick counter missing")
+// errInvalidWindow reports a window measured with physics below speed, or
+// without the sim's tick counter or a needed substrate family; the summary has
+// already been printed.
+var errInvalidWindow = errors.New("invalid window: physics below 95% of tick rate, or tick counter or substrate family missing")
 
 // exitInvalidWindow is the exit status for errInvalidWindow, distinct from 1
 // (the sweep itself failed) so a caller can tell the two apart.
@@ -361,14 +364,7 @@ func (s snapshot) sumSeriesWhere(metric string, match map[string]string) float64
 		if smp.name != metric {
 			continue
 		}
-		ok := true
-		for k, v := range match {
-			if smp.labels[k] != v {
-				ok = false
-				break
-			}
-		}
-		if ok {
+		if labelsMatch(smp.labels, match) {
 			total += smp.value
 		}
 	}
@@ -473,7 +469,7 @@ type windowSummary struct {
 	EntityStateRejectDlt float64 `json:"entity_state_contract_rejections_delta"`
 	E2EP50Seconds        float64 `json:"e2e_p50_seconds"`
 	E2EP99Seconds        float64 `json:"e2e_p99_seconds"`
-	// Graph-index maintenance load (semstreams_graph_index_*). IndexPutsPerS
+	// Graph-index maintenance load (semengine_graph_index_*). IndexPutsPerS
 	// is total KV puts/s across all index buckets; IncomingPutsPerS isolates
 	// the INCOMING bucket (the gh#474 O(in-degree²) hot path #524 shards).
 	// IndexWriteAmp = index puts per entity graph-index actually processed
@@ -485,11 +481,94 @@ type windowSummary struct {
 	IndexPutsPerS    float64 `json:"index_puts_per_s"`
 	IncomingPutsPerS float64 `json:"incoming_index_puts_per_s"`
 	IndexWriteAmp    float64 `json:"index_write_amp"`
-	Classification   string  `json:"classification"`
-	ValidWindow      bool    `json:"valid_window"`
+	// MissingFamilies lists every substrate family the summary reads that was
+	// absent from either scrape. A rate or delta over a missing family reads 0
+	// but is unknown, not an observed zero.
+	MissingFamilies []string `json:"missing_families"`
+	Classification  string   `json:"classification"`
+	ValidWindow     bool     `json:"valid_window"`
 }
 
 const entityStream = "ENTITY"
+
+// SemEngine substrate families the sweep reads (qualify-semengine-alpha11 D2).
+// The needed ones invalidate a window when absent; client_golang omits a
+// labelled family with no series, so an absent rejection family is listed as
+// missing but does not invalidate the window.
+const (
+	ingestUpdatedMetric     = "semengine_datamanager_entities_updated_total"
+	consumerPendingMetric   = "semengine_jetstream_consumer_pending_messages"
+	indexEventsMetric       = "semengine_graph_index_events_processed_total"
+	indexKVMetric           = "semengine_graph_index_kv_operations_total"
+	mutationRejectMetric    = "semengine_graph_ingest_mutation_rejections_total"
+	predicateRejectMetric   = "semengine_graph_ingest_predicate_contract_rejections_total"
+	entityStateRejectMetric = "semengine_graph_ingest_entity_state_contract_rejections_total"
+)
+
+// series names one family, optionally narrowed to the samples whose labels
+// match exactly; presence and value both read that same selection.
+type series struct {
+	metric string
+	match  map[string]string
+}
+
+// ingestBacklog is graph-ingest's own ENTITY consumer: another stream's or
+// another consumer's backlog must neither satisfy its presence nor add to it.
+var ingestBacklog = series{consumerPendingMetric, map[string]string{"stream": entityStream, "consumer": "graph-ingest-entity-wildcard"}}
+
+var (
+	neededFamilies = []series{{metric: ingestUpdatedMetric}, ingestBacklog,
+		{metric: indexEventsMetric}, {metric: indexKVMetric}}
+	rejectionFamilies = []series{{metric: mutationRejectMetric}, {metric: predicateRejectMetric},
+		{metric: entityStateRejectMetric}}
+)
+
+// String renders the selection as it appears in a scrape, e.g. m{k="v"}.
+func (f series) String() string {
+	if len(f.match) == 0 {
+		return f.metric
+	}
+	keys := make([]string, 0, len(f.match))
+	for k := range f.match {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	pairs := make([]string, len(keys))
+	for i, k := range keys {
+		pairs[i] = fmt.Sprintf("%s=%q", k, f.match[k])
+	}
+	return f.metric + "{" + strings.Join(pairs, ",") + "}"
+}
+
+// hasSeries reports whether any sample of f's family matches all of f's labels.
+func (s snapshot) hasSeries(f series) bool {
+	for _, smp := range s.samples {
+		if smp.name == f.metric && labelsMatch(smp.labels, f.match) {
+			return true
+		}
+	}
+	return false
+}
+
+func labelsMatch(labels, match map[string]string) bool {
+	for k, v := range match {
+		if labels[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+// missingFamilies returns the selections absent from start or end, in the order given.
+func missingFamilies(start, end snapshot, families []series) []string {
+	var missing []string
+	for _, f := range families {
+		if !start.hasSeries(f) || !end.hasSeries(f) {
+			missing = append(missing, f.String())
+		}
+	}
+	return missing
+}
 
 // The sim's own tick counters (fix-sim-self-measurement D1).
 const (
@@ -504,13 +583,13 @@ func summarize(cfg config, start, end snapshot, framesDelta int64) windowSummary
 	}
 	perS := func(a, b float64) float64 { return (b - a) / win }
 
-	pendStart := start.sumSeries("semstreams_jetstream_consumer_pending_messages", "stream", entityStream)
-	pendEnd := end.sumSeries("semstreams_jetstream_consumer_pending_messages", "stream", entityStream)
+	pendStart := start.sumSeriesWhere(ingestBacklog.metric, ingestBacklog.match)
+	pendEnd := end.sumSeriesWhere(ingestBacklog.metric, ingestBacklog.match)
 
 	// graph-index maintenance load. kv_operations_total fans out over
 	// {operation, kv_bucket}; puts are the write pressure #524 targets, and
 	// the incoming bucket is the gh#474 hot path specifically.
-	const idxKV = "semstreams_graph_index_kv_operations_total"
+	const idxKV = indexKVMetric
 	putAll := map[string]string{"operation": "put"}
 	putIncoming := map[string]string{"operation": "put", "kv_bucket": "incoming"}
 
@@ -533,18 +612,18 @@ func summarize(cfg config, start, end snapshot, framesDelta int64) windowSummary
 		PendingStart:       pendStart,
 		PendingEnd:         pendEnd,
 		PendingTrend:       pendEnd - pendStart,
-		IngestedPerS: perS(start.sumSeries("semstreams_datamanager_entities_updated_total", "", ""),
-			end.sumSeries("semstreams_datamanager_entities_updated_total", "", "")),
-		RejectionsDlt: end.sumSeries("semstreams_graph_ingest_mutation_rejections_total", "", "") -
-			start.sumSeries("semstreams_graph_ingest_mutation_rejections_total", "", ""),
-		PredicateRejectDlt: end.sumSeries("semstreams_graph_ingest_predicate_contract_rejections_total", "", "") -
-			start.sumSeries("semstreams_graph_ingest_predicate_contract_rejections_total", "", ""),
-		EntityStateRejectDlt: end.sumSeries("semstreams_graph_ingest_entity_state_contract_rejections_total", "", "") -
-			start.sumSeries("semstreams_graph_ingest_entity_state_contract_rejections_total", "", ""),
+		IngestedPerS: perS(start.sumSeries(ingestUpdatedMetric, "", ""),
+			end.sumSeries(ingestUpdatedMetric, "", "")),
+		RejectionsDlt: end.sumSeries(mutationRejectMetric, "", "") -
+			start.sumSeries(mutationRejectMetric, "", ""),
+		PredicateRejectDlt: end.sumSeries(predicateRejectMetric, "", "") -
+			start.sumSeries(predicateRejectMetric, "", ""),
+		EntityStateRejectDlt: end.sumSeries(entityStateRejectMetric, "", "") -
+			start.sumSeries(entityStateRejectMetric, "", ""),
 		E2EP50Seconds: quantile(start, end, "boids_graph_e2e_latency_seconds", 0.50),
 		E2EP99Seconds: quantile(start, end, "boids_graph_e2e_latency_seconds", 0.99),
-		IndexEventsPerS: perS(start.sumSeries("semstreams_graph_index_events_processed_total", "", ""),
-			end.sumSeries("semstreams_graph_index_events_processed_total", "", "")),
+		IndexEventsPerS: perS(start.sumSeries(indexEventsMetric, "", ""),
+			end.sumSeries(indexEventsMetric, "", "")),
 		IndexPutsPerS: perS(start.sumSeriesWhere(idxKV, putAll),
 			end.sumSeriesWhere(idxKV, putAll)),
 		IncomingPutsPerS: perS(start.sumSeriesWhere(idxKV, putIncoming),
@@ -565,7 +644,11 @@ func summarize(cfg config, start, end snapshot, framesDelta int64) windowSummary
 	// unknown is never a pass.
 	// A nonpositive target has no bar to clear, so it is never valid (run
 	// rejects it up front; this keeps summarize honest on its own).
-	s.ValidWindow = cfg.tickHz > 0 && s.TickCounterPresent &&
+	// A needed substrate family that is absent (renamed, or the component not
+	// running) would read as zero throughput: unknown, so not a pass either.
+	neededMissing := missingFamilies(start, end, neededFamilies)
+	s.MissingFamilies = append(neededMissing, missingFamilies(start, end, rejectionFamilies)...)
+	s.ValidWindow = cfg.tickHz > 0 && s.TickCounterPresent && len(neededMissing) == 0 &&
 		s.PhysicsFPS >= 0.95*cfg.tickHz && s.SimTickHz >= 0.95*cfg.tickHz
 	s.Classification = classify(s)
 	return s
@@ -578,7 +661,7 @@ func classify(s windowSummary) string {
 	const pendingGrow = 50 // messages of net growth over the window
 	switch {
 	case !s.ValidWindow:
-		return "invalid (physics below 95% of tick rate or tick counter missing — raise headroom or lower boids)"
+		return "invalid (physics below 95% of tick rate, tick counter missing, or substrate family missing — see missing families)"
 	case s.PredicateRejectDlt > 0 || s.EntityStateRejectDlt > 0:
 		return "contract-reject (non-canonical predicate/entity-id dropped fail-closed — check *_contract_rejections_total{reason})"
 	case s.DropsDelta > 0 && s.PendingTrend < pendingGrow:
@@ -606,6 +689,7 @@ func printSummary(s windowSummary) {
  contract-reject predicate Δ %.0f   entity-id Δ %.0f
  e2e latency     p50 %.1fms   p99 %.1fms
  index writes    %.1f puts/s (incoming %.1f)   %.1f events/s   amp %.1f puts/idx-entity
+ missing         %s
  ──
  classification  %s
 ──────────────────────────────────────────────────────────────
@@ -619,7 +703,15 @@ func printSummary(s windowSummary) {
 		s.PredicateRejectDlt, s.EntityStateRejectDlt,
 		s.E2EP50Seconds*1000, s.E2EP99Seconds*1000,
 		s.IndexPutsPerS, s.IncomingPutsPerS, s.IndexEventsPerS, s.IndexWriteAmp,
+		missingLabel(s.MissingFamilies),
 		s.Classification)
+}
+
+func missingLabel(families []string) string {
+	if len(families) == 0 {
+		return "none"
+	}
+	return strings.Join(families, ", ")
 }
 
 func validLabel(valid bool) string {

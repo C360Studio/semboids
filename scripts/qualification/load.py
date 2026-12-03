@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One isolated SemBoids qualification run. Python stdlib + Node 22 WebSocket observer; records raw evidence.
 
-Run identical arguments for baseline/target, changing only --binary/--label.
+Run identical arguments for baseline/target, changing only --binary/--source/--label/--substrate.
 Metric absence is None, never zero. No existing Docker containers are touched.
 """
 import argparse
@@ -18,24 +18,55 @@ import threading
 import time
 import urllib.request
 
-IMAGE = 'nats@sha256:b270f5e2428354c0335612694d7dd2fb588148e567a5757fdff325ef9c9332e6'
-COUNTERS = {
-    'acked_entities': 'boids_graph_entities_published_total',
-    'completed_snapshot_attempts': 'boids_graph_snapshots_published_total',
-    'snapshot_offer_drops': 'boids_graph_snapshots_dropped_total',
-    'entity_updates': 'semstreams_datamanager_entities_updated_total',
-    'neighbor_clear_failures': 'boids_graph_neighbor_clear_failures_total',
-    'reclaim_failures': 'boids_lifecycle_reclaim_failures_total',
-    'spawn_creates': 'boids_lifecycle_spawns_total',
-    'cull_observations': 'boids_lifecycle_culls_total',
-    'mutation_rejections': 'semstreams_graph_ingest_mutation_rejections_total',
-    'predicate_rejections': 'semstreams_graph_ingest_predicate_contract_rejections_total',
-    'entity_state_rejections': 'semstreams_graph_ingest_entity_state_contract_rejections_total',
-    'index_events': 'semstreams_graph_index_events_processed_total',
-    'websocket_received': 'semstreams_websocket_messages_received_total',
-    'websocket_sent': 'semstreams_websocket_messages_sent_total',
-    'websocket_errors': 'semstreams_websocket_errors_total',
+# SemBoids' own broker fixture line (SemEngine's fixture pin); both arms run on it.
+IMAGE = (Path(__file__).resolve().parents[2] / 'internal/natstest/nats-image').read_text().strip()
+# The substrate module each arm must link; family names differ only in this namespace.
+MODULES = {'semstreams': 'github.com/c360studio/semstreams', 'semengine': 'github.com/c360studio/semengine'}
+# key: (substrate-namespaced?, family name or suffix). One table, both substrates.
+FAMILIES = {
+    'acked_entities': (False, 'boids_graph_entities_published_total'),
+    'completed_snapshot_attempts': (False, 'boids_graph_snapshots_published_total'),
+    'snapshot_offer_drops': (False, 'boids_graph_snapshots_dropped_total'),
+    'entity_updates': (True, 'datamanager_entities_updated_total'),
+    'neighbor_clear_failures': (False, 'boids_graph_neighbor_clear_failures_total'),
+    'reclaim_failures': (False, 'boids_lifecycle_reclaim_failures_total'),
+    'spawn_creates': (False, 'boids_lifecycle_spawns_total'),
+    'cull_observations': (False, 'boids_lifecycle_culls_total'),
+    'mutation_rejections': (True, 'graph_ingest_mutation_rejections_total'),
+    'predicate_rejections': (True, 'graph_ingest_predicate_contract_rejections_total'),
+    'entity_state_rejections': (True, 'graph_ingest_entity_state_contract_rejections_total'),
+    'index_events': (True, 'graph_index_events_processed_total'),
+    'websocket_received': (True, 'websocket_messages_received_total'),
+    'websocket_sent': (True, 'websocket_messages_sent_total'),
+    'websocket_errors': (True, 'websocket_errors_total'),
 }
+POISON = 'graph_ingest_poisoned_entities'
+
+
+def family(substrate, suffix):
+    if substrate not in MODULES:
+        raise ValueError(f'unknown substrate {substrate!r}')
+    return f'{substrate}_{suffix}'
+
+
+def counters(substrate):
+    """Counter key -> family name for one arm's substrate."""
+    return {key: family(substrate, name) if namespaced else name
+            for key, (namespaced, name) in FAMILIES.items()}
+
+
+def check_substrate(substrate, go_version_m):
+    """Refuse a binary whose module list does not link exactly the named substrate."""
+    linked = {name for name, module in MODULES.items()
+              if any(line.split()[1:2] == [module] for line in go_version_m.splitlines()
+                     if line.split()[:1] == ['dep'])}
+    if linked != {substrate}:
+        raise RuntimeError(f'--substrate {substrate} but the binary links {sorted(linked) or "neither"}')
+
+
+def missing_families(start, end, names):
+    """Families absent from either scrape, in the order given: unknown, never zero."""
+    return [name for name in names if name not in start or name not in end]
 
 
 def fetch(url, body=None, exchange=None):
@@ -161,7 +192,7 @@ def save(path, value):
 REQUIRED_COMPONENTS = ('sim', 'graph-ingest', 'graph-index', 'rule-processor', 'frames-websocket')
 
 
-def readiness_failures(statuses, metrics, queue, boids):
+def readiness_failures(statuses, metrics, queue, boids, substrate):
     failures = []
     for name in REQUIRED_COMPONENTS:
         status = statuses.get(name, {})
@@ -170,8 +201,8 @@ def readiness_failures(statuses, metrics, queue, boids):
     expected = {'boids_lifecycle_spawns_total': boids, 'boids_lifecycle_culls_total': 0,
                 'boids_graph_dial_hz': 0, 'boids_graph_entities_published_total': 0}
     for provider in ('graph_ingest', 'graph_index'):
-        expected.update({f'semstreams_{provider}_bootstrap_complete': 1,
-                         f'semstreams_{provider}_readiness': 1, f'semstreams_{provider}_lag': 0})
+        expected.update({family(substrate, f'{provider}_bootstrap_complete'): 1,
+                         family(substrate, f'{provider}_readiness'): 1, family(substrate, f'{provider}_lag'): 0})
     for name, wanted in expected.items():
         actual = total(metrics, name)
         if actual != wanted:
@@ -181,7 +212,7 @@ def readiness_failures(statuses, metrics, queue, boids):
     return failures
 
 
-def wait_full_readiness(out, api, metrics_url, monitor, process, boids):
+def wait_full_readiness(out, api, metrics_url, monitor, process, boids, substrate):
     """Admission gate only for this fresh-store 0Hz steady-state experiment."""
     deadline = time.monotonic() + 60
     index = 0
@@ -195,7 +226,7 @@ def wait_full_readiness(out, api, metrics_url, monitor, process, boids):
             raw = fetch(metrics_url)
             jsz = json.loads(fetch(monitor + '/jsz?accounts=true&streams=true&consumers=true&config=true'))
             queue = consumer(jsz)
-            failures = readiness_failures(statuses, exposition(raw), queue, boids)
+            failures = readiness_failures(statuses, exposition(raw), queue, boids, substrate)
             (out / f'readiness-{index:03d}.prom').write_text(raw)
             save(out / f'readiness-{index:03d}-jsz.json', jsz)
             snapshot = {'at': at, 'statuses': statuses, 'consumer': queue, 'failures': failures}
@@ -265,6 +296,8 @@ def main():
     parser.add_argument('--source', type=Path, required=True)
     parser.add_argument('--label', required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--substrate', choices=sorted(MODULES), required=True,
+                        help='substrate the binary links; selects metric family names')
     parser.add_argument('--profile', choices=['stable', 'churn'], default='stable')
     parser.add_argument('--activate-after-readiness', action='store_true',
                         help='start snapshots at 0Hz; admit steady-state workload only after public readiness')
@@ -282,6 +315,8 @@ def main():
     parser.add_argument('--ws-port', type=int, default=38081)
     parser.add_argument('--metrics-port', type=int, default=39090)
     args = parser.parse_args()
+    go_version_m = subprocess.check_output(['go', 'version', '-m', str(args.binary)], text=True)
+    check_substrate(args.substrate, go_version_m)
     args.out.mkdir(parents=True, exist_ok=False)
     cfg = json.loads((args.source / 'configs/flock.json').read_text())
     cfg['nats']['urls'] = [f'nats://127.0.0.1:{args.nats_port}']
@@ -301,7 +336,7 @@ def main():
                     started_utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
                     platform=os.uname()._asdict() if hasattr(os.uname(), '_asdict') else list(os.uname()),
                     logical_cpu_count=os.cpu_count(), load_start=os.getloadavg())
-    manifest['go_version_m'] = subprocess.check_output(['go', 'version', '-m', str(args.binary)], text=True)
+    manifest['go_version_m'] = go_version_m
     save(args.out / 'manifest.json', manifest)
     container = 'semboids-qual-' + str(os.getpid())
     process, frames, ws_process, slow = None, None, None, None
@@ -335,7 +370,7 @@ def main():
             if args.activate_after_readiness:
                 fetch(api + '/rules/cull', {'enabled': False})
                 fetch(api + '/population/churn-hz', {'hz': 0})
-                ready = wait_full_readiness(args.out, api, metrics_url, monitor, process, args.boids)
+                ready = wait_full_readiness(args.out, api, metrics_url, monitor, process, args.boids, args.substrate)
                 save(args.out / 'admitted-readiness.json', ready)
             frames = Frames(args.nats_port)
             with (args.out / 'websocket-frames.jsonl').open('w') as wslog, (args.out / 'websocket.log').open('w') as wserr:
@@ -382,13 +417,21 @@ def main():
                 if process.poll() is not None:
                     raise RuntimeError(f'semboids exited during measurement: {process.returncode}')
                 capture('sample' if time.monotonic() < measured_end else 'end')
+            end_statuses = {}
+            for name in REQUIRED_COMPONENTS:
+                try:
+                    end_statuses[name] = json.loads(fetch(api.rsplit('/', 1)[0] + '/components/status/' + name))
+                except Exception as error:
+                    end_statuses[name] = {'error': str(error)}
+            save(args.out / 'end-statuses.json', end_statuses)
             first, start = snapshots[start_idx]
             last, end = snapshots[-1]
             elapsed = last['at'] - first['at']
             measured_frames = [row for row in frames.rows if first['at'] <= row['at'] < last['at']]
             gaps = [b['at'] - a['at'] for a, b in zip(measured_frames, measured_frames[1:])]
             missing_ticks = sum(max(0, b['tick'] - a['tick'] - 1) for a, b in zip(measured_frames, measured_frames[1:]))
-            changes = {key: delta(start, end, name) for key, name in COUNTERS.items()}
+            names = counters(args.substrate)
+            changes = {key: delta(start, end, name) for key, name in names.items()}
             ws_rows = [json.loads(row) for row in (args.out / 'websocket-frames.jsonl').read_text().splitlines()]
             ws_measured = [row for row in ws_rows if first['at'] <= row['at'] < last['at']]
             ws_gaps = sum(max(0, b['tick'] - a['tick'] - 1) for a, b in zip(ws_measured, ws_measured[1:]))
@@ -408,6 +451,7 @@ def main():
                        'websocket_internal_sequence_gaps': ws_gaps,
                        'websocket_max_gap_seconds': max((b['at']-a['at'] for a,b in zip(ws_measured, ws_measured[1:])), default=None),
                        'websocket_max_delivery_age_ms': max((row['at']*1000-row['frame_timestamp_ms'] for row in ws_measured), default=None),
+                       'missing_families': missing_families(start, end, names.values()),
                        'load_end': os.getloadavg(), 'frame_reader_error': frames.error}
             save(args.out / 'summary.json', summary)
             print('SUMMARY ' + json.dumps(summary), flush=True)
