@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"log/slog"
 	"net"
 	"os"
@@ -15,7 +16,6 @@ import (
 
 // spec: migration-qualification / The host owns substrate work it starts on SemEngine
 func TestEarlyExitReleasesTheProfilerPort(t *testing.T) {
-	// The only test that calls run: parseCLI defines its flags on the global set.
 	l, err := net.Listen("tcp", ":0")
 	if err != nil {
 		t.Fatal(err)
@@ -24,8 +24,11 @@ func TestEarlyExitReleasesTheProfilerPort(t *testing.T) {
 	if err := l.Close(); err != nil {
 		t.Fatal(err)
 	}
-	args := os.Args
-	t.Cleanup(func() { os.Args = args })
+	// parseCLI defines its flags on flag.CommandLine, so each run gets a fresh
+	// set; reusing the global one panics with "flag redefined" on a rerun.
+	args, commandLine := os.Args, flag.CommandLine
+	t.Cleanup(func() { os.Args, flag.CommandLine = args, commandLine })
+	flag.CommandLine = flag.NewFlagSet("semboids", flag.ContinueOnError)
 	missing := filepath.Join(t.TempDir(), "absent.json")
 	os.Args = []string{"semboids", "--pprof", "--debug-port", strconv.Itoa(port), "--config", missing}
 

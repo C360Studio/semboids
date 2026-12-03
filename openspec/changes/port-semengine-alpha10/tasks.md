@@ -72,6 +72,12 @@
 - [x] 7.4 Non-blocking: bound the waits in `internal/api/graphstream_supervise_test.go:112,141,158`.
   Done (7.1–7.4): `TZ=UTC task check:push` exit 0; `TZ=UTC task verify` all lanes passed; `task test:spec` ok.
 
-## 8. Close
+## 8. Review round 2 (REQUEST CHANGES at `502cd9c`, PR #47 comment 7366209474)
 
-- [ ] 8.1 After the approving review record, archive this change in a document-only commit.
+- [x] 8.1 `TestEarlyExitReleasesTheProfilerPort` gives `run` a fresh `flag.CommandLine` and restores it with
+  `os.Args`, so a rerun no longer panics with `flag redefined: config`. Check: `go test -count=2 ./cmd/semboids -run
+  '^TestEarlyExitReleasesTheProfilerPort$' -v` passes twice; the early-defer mutant still reports `detection`.
+
+## 9. Close
+
+- [ ] 9.1 After the approving review record, archive this change in a document-only commit.
