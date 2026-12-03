@@ -1,0 +1,126 @@
+{
+  "accepted_stream_messages": 1365,
+  "accepted_stream_per_s": 227.3162199731043,
+  "no_retention_loss": true,
+  "completed_consumer_work_per_s": null,
+  "ineligible_reasons": [
+    "start: finite delivery limit can retire unprocessed work",
+    "end: finite delivery limit can retire unprocessed work"
+  ],
+  "ack_pending_start": 0,
+  "ack_pending_end": 0,
+  "redelivered_start": 0,
+  "redelivered_end": 0,
+  "measurement_warn_error_events": {},
+  "critical_counters_start_end": {
+    "boids_graph_entities_published_total": {
+      "start": 615.0,
+      "end": 1980.0
+    },
+    "boids_graph_snapshots_published_total": {
+      "start": 3.0,
+      "end": 9.0
+    },
+    "boids_graph_snapshots_dropped_total": {
+      "start": 0.0,
+      "end": 0.0
+    },
+    "semengine_datamanager_entities_updated_total": {
+      "start": 828.0,
+      "end": 2224.0
+    },
+    "boids_graph_neighbor_clear_failures_total": {
+      "start": 0.0,
+      "end": 0.0
+    },
+    "boids_lifecycle_reclaim_failures_total": {
+      "start": 0.0,
+      "end": 0.0
+    },
+    "boids_lifecycle_spawns_total": {
+      "start": 210.0,
+      "end": 240.0
+    },
+    "boids_lifecycle_culls_total": {
+      "start": 0.0,
+      "end": 0.0
+    },
+    "semengine_graph_ingest_mutation_rejections_total": {
+      "start": null,
+      "end": null
+    },
+    "semengine_graph_ingest_predicate_contract_rejections_total": {
+      "start": null,
+      "end": null
+    },
+    "semengine_graph_ingest_entity_state_contract_rejections_total": {
+      "start": null,
+      "end": null
+    },
+    "semengine_graph_index_events_processed_total": {
+      "start": 787.0,
+      "end": 2132.0
+    },
+    "semengine_websocket_messages_received_total": {
+      "start": 262.0,
+      "end": 443.0
+    },
+    "semengine_websocket_messages_sent_total": {
+      "start": 88.0,
+      "end": 269.0
+    },
+    "semengine_websocket_errors_total": {
+      "start": null,
+      "end": null
+    },
+    "semengine_graph_ingest_poisoned_entities": {
+      "start": 0.0,
+      "end": 0.0
+    }
+  },
+  "missing_families": [
+    "semengine_graph_ingest_mutation_rejections_total",
+    "semengine_graph_ingest_predicate_contract_rejections_total",
+    "semengine_graph_ingest_entity_state_contract_rejections_total",
+    "semengine_websocket_errors_total"
+  ],
+  "websocket_error_series_end": null,
+  "rule_state_records": {
+    "start": 388,
+    "end": 599
+  },
+  "reclaims_pending": {
+    "samples": 4,
+    "missing_samples": 0,
+    "max": 0.0,
+    "final": 0.0
+  },
+  "applied_sequence_log_lines": [
+    "{\"time\":\"2026-12-03T14:38:42.254713-06:00\",\"level\":\"WARN\",\"msg\":\"composition finding\",\"type\":\"orphaned_port\",\"component\":\"sim\",\"port\":\"applied_sequence\",\"message\":\"output port 'applied_sequence' (request): optional_api_unused\"}",
+    "{\"time\":\"2026-12-03T14:38:42.269204-06:00\",\"level\":\"INFO\",\"msg\":\"query handlers registered\",\"component\":\"graph-ingest\",\"subjects\":[\"graph.ingest.query.entity\",\"graph.ingest.query.batch\",\"graph.ingest.query.prefix\",\"graph.ingest.query.prefixIDs\",\"graph.ingest.query.appliedSequence\"]}"
+  ],
+  "offered_load": {
+    "observed_offered_entities": 1365,
+    "observed_snapshot_offers": 6,
+    "inferred_offered_entities_per_s": 227.3162199731043,
+    "missing_frame_ticks": 0,
+    "ineligible_reasons": [],
+    "boundary_caveat": "frame receipt vs scrape boundaries can shift one snapshot"
+  },
+  "intended_churn_spawns_per_s": 5.0,
+  "physics_hashes": {
+    "300": "fc8bccabb4936a6aad52a9fb41898bf3e48ea11ddae7b4283c4ed28b3985628f"
+  },
+  "websocket_ticks_missing_against_nats_window": 0,
+  "websocket_coverage_boundary_caveat": "separate receipt timestamps can move one edge tick across boundary",
+  "websocket_events_in_window": [],
+  "websocket_reconnect_seconds": [],
+  "websocket_connection_ages": [
+    {
+      "closed": "closed 1000 ",
+      "age_seconds": 8.9760000705719
+    }
+  ],
+  "websocket_max_gap_seconds": 0.0410001277923584,
+  "websocket_max_age_ms": 11.0
+}

@@ -1,0 +1,137 @@
+Connecting to NATS... 2026/12/03 14:58:55 INFO Connecting to NATS urls=nats://localhost:24222
+2026/12/03 14:58:55 INFO Successfully connected to NATS urls=nats://localhost:24222
+OK
+2026/12/03 14:58:55 INFO Ensured JetStream streams count=7 archival=0
+time=2026-12-03T14:58:55.290-06:00 level=INFO msg="SemBoids ready" version=dev build_time=unknown
+time=2026-12-03T14:58:55.291-06:00 level=INFO msg="INFO Using existing KV bucket bucket=semengine_config_c360_semboids"
+time=2026-12-03T14:58:55.295-06:00 level=INFO msg="Adopted platform identity" org=c360 stem=semboids platform=semboids-0ade45
+time=2026-12-03T14:58:55.304-06:00 level=INFO msg="Synced configuration from KV" keys=14
+time=2026-12-03T14:58:55.307-06:00 level=INFO msg="lifecycle: registered workflow" workflow=flock.boid pattern=*.*.sim.flock.boid.* phase_count=2 operator_writable_predicates=0 child_workflows=0 reference_predicates=0
+time=2026-12-03T14:58:55.308-06:00 level=INFO msg="Component factories registered" count=5 factories="map[graph-index:0x218fb5a8f4a0 graph-ingest:0x218fb5a8a370 rule-processor:0x218fb5a966e0 sim:0x218fb5a9d810 websocket:0x218fb58ef130]"
+time=2026-12-03T14:58:55.312-06:00 level=WARN msg="composition finding" type=orphaned_port component=graph-index port=alias_index message="output port 'alias_index' (watch): optional_index_unwatched"
+time=2026-12-03T14:58:55.312-06:00 level=WARN msg="composition finding" type=orphaned_port component=graph-index port=incoming_index message="output port 'incoming_index' (watch): optional_index_unwatched"
+time=2026-12-03T14:58:55.312-06:00 level=WARN msg="composition finding" type=orphaned_port component=graph-index port=outgoing_index message="output port 'outgoing_index' (watch): optional_index_unwatched"
+time=2026-12-03T14:58:55.312-06:00 level=WARN msg="composition finding" type=orphaned_port component=graph-index port=predicate_index message="output port 'predicate_index' (watch): optional_index_unwatched"
+time=2026-12-03T14:58:55.312-06:00 level=WARN msg="composition finding" type=orphaned_port component=sim port=applied_sequence message="output port 'applied_sequence' (request): optional_api_unused"
+time=2026-12-03T14:58:55.312-06:00 level=INFO msg="composition validated at boot" status=warnings errors=0 warnings=5 components=5 edges=6
+time=2026-12-03T14:58:55.313-06:00 level=INFO msg="Zones published to graph" count=3
+time=2026-12-03T14:58:55.315-06:00 level=INFO msg="INFO Using existing KV bucket bucket=ENTITY_STATES"
+time=2026-12-03T14:58:55.315-06:00 level=INFO msg="INFO Using existing KV bucket bucket=RULE_STATE"
+time=2026-12-03T14:58:55.315-06:00 level=INFO msg="graph view attached" service=boids bucket=ENTITY_STATES
+time=2026-12-03T14:58:55.315-06:00 level=INFO msg="resource available" component=graph-index resource=ENTITY_STATES attempt=1
+time=2026-12-03T14:58:55.319-06:00 level=INFO msg="INFO Using existing KV bucket bucket=GRAPH_STATUS"
+time=2026-12-03T14:58:55.320-06:00 level=INFO msg="INFO Using existing KV bucket bucket=GRAPH_INGEST_APPLIED_SEQ"
+time=2026-12-03T14:58:55.324-06:00 level=INFO msg="INFO Using existing KV bucket bucket=OUTGOING_INDEX"
+time=2026-12-03T14:58:55.328-06:00 level=INFO msg="INFO Using existing KV bucket bucket=INCOMING_INDEX"
+time=2026-12-03T14:58:55.329-06:00 level=INFO msg="INFO Using existing KV bucket bucket=ALIAS_INDEX"
+time=2026-12-03T14:58:55.330-06:00 level=INFO msg="INFO Using existing KV bucket bucket=PREDICATE_INDEX"
+time=2026-12-03T14:58:55.332-06:00 level=INFO msg="INFO Using existing KV bucket bucket=NAME_INDEX"
+time=2026-12-03T14:58:55.333-06:00 level=INFO msg="INFO Using existing KV bucket bucket=GRAPH_INDEX_RECORDS"
+time=2026-12-03T14:58:55.336-06:00 level=INFO msg="initial build in progress" component=graph-index key=graph-index delivered=0 observed_revision=0 indexed_revision=0
+time=2026-12-03T14:58:55.337-06:00 level=INFO msg="INFO Using existing KV bucket bucket=GRAPH_STATUS"
+time=2026-12-03T14:58:55.338-06:00 level=INFO msg="query handlers registered" component=graph-index subjects="[graph.index.query.outgoing graph.index.query.incoming graph.index.query.alias graph.index.query.predicate graph.index.query.predicateList graph.index.query.predicateStats graph.index.query.predicateCompound graph.index.query.byName]"
+time=2026-12-03T14:58:55.340-06:00 level=INFO msg="INFO JetStream consumer acknowledgement policy applied component=graph-ingest port=entity_stream stream=ENTITY consumer=graph-ingest-entity-wildcard policy_source=server requested_max_ack_pending=0 effective_max_ack_pending=1000"
+time=2026-12-03T14:58:55.342-06:00 level=INFO msg="query handlers registered" component=graph-ingest subjects="[graph.ingest.query.entity graph.ingest.query.batch graph.ingest.query.prefix graph.ingest.query.prefixIDs graph.ingest.query.appliedSequence]"
+time=2026-12-03T14:58:55.343-06:00 level=INFO msg="mutation handlers registered" component=graph-ingest subjects="[graph.mutation.entity.create graph.mutation.entity.reconcile graph.mutation.triple.append graph.mutation.entity.delete]"
+time=2026-12-03T14:58:55.343-06:00 level=INFO msg="component started" component=graph-ingest component=graph-ingest start_time=2026-12-03T14:58:55.343-06:00
+time=2026-12-03T14:58:55.343-06:00 level=INFO msg="heartbeat started" service=heartbeat interval=30s
+time=2026-12-03T14:58:55.343-06:00 level=INFO msg="Metrics service started" port=9090 path=/metrics manager_owned=true
+time=2026-12-03T14:58:55.343-06:00 level=INFO msg="System heartbeat" service=heartbeat uptime=0s goroutines=127 components_healthy=5 components_total=5
+time=2026-12-03T14:58:55.343-06:00 level=INFO msg="Boids API handlers registered" service=boids prefix=/boids/
+time=2026-12-03T14:58:55.343-06:00 level=INFO msg="ComponentManager HTTP handlers registered" prefix=/components/
+time=2026-12-03T14:58:55.343-06:00 level=INFO msg="All services started" count=4 port=8080
+time=2026-12-03T14:58:55.343-06:00 level=INFO msg="All services started"
+time=2026-12-03T14:59:08.996-06:00 level=INFO msg="Graph stream client connected" service=boids
+time=2026-12-03T14:59:25.343-06:00 level=INFO msg="System heartbeat" service=heartbeat uptime=30s goroutines=134 components_healthy=5 components_total=5
+time=2026-12-03T14:59:27.216-06:00 level=WARN msg="publish transition event" zone=pred-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.216-06:00 level=WARN msg="publish frame" tick=957 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.249-06:00 level=WARN msg="publish transition event" zone=pred-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.249-06:00 level=WARN msg="publish frame" tick=958 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.282-06:00 level=WARN msg="publish transition event" zone=pred-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.282-06:00 level=WARN msg="publish frame" tick=959 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.315-06:00 level=WARN msg="publish frame" tick=960 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.316-06:00 level=WARN msg="publish snapshot batch" tick=960 boids=200 error="PublishBatchToStream: 200 of 200 publishes failed (0 ack failures): enqueue stopped after 0 of 200 messages: not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.349-06:00 level=WARN msg="publish transition event" zone=pred-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.349-06:00 level=WARN msg="publish frame" tick=961 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.382-06:00 level=WARN msg="publish frame" tick=962 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.416-06:00 level=WARN msg="publish transition event" zone=pred-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.416-06:00 level=WARN msg="publish frame" tick=963 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.448-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.448-06:00 level=WARN msg="publish frame" tick=964 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.482-06:00 level=WARN msg="publish frame" tick=965 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.516-06:00 level=WARN msg="publish frame" tick=966 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.548-06:00 level=WARN msg="publish frame" tick=967 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.582-06:00 level=WARN msg="publish frame" tick=968 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.616-06:00 level=WARN msg="publish frame" tick=969 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.649-06:00 level=WARN msg="publish frame" tick=970 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.682-06:00 level=WARN msg="publish frame" tick=971 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.716-06:00 level=WARN msg="publish frame" tick=972 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.749-06:00 level=WARN msg="publish frame" tick=973 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.782-06:00 level=WARN msg="publish frame" tick=974 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.816-06:00 level=WARN msg="publish frame" tick=975 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.849-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.849-06:00 level=WARN msg="publish frame" tick=976 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.882-06:00 level=WARN msg="publish transition event" zone=pred-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.882-06:00 level=WARN msg="publish frame" tick=977 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.916-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.916-06:00 level=WARN msg="publish frame" tick=978 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.949-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.949-06:00 level=WARN msg="publish frame" tick=979 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.982-06:00 level=WARN msg="publish transition event" zone=pred-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:27.982-06:00 level=WARN msg="publish frame" tick=980 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.016-06:00 level=WARN msg="publish frame" tick=981 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.049-06:00 level=WARN msg="publish frame" tick=982 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.082-06:00 level=WARN msg="publish transition event" zone=pred-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.082-06:00 level=WARN msg="publish frame" tick=983 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.116-06:00 level=WARN msg="publish frame" tick=984 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.149-06:00 level=WARN msg="publish frame" tick=985 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.182-06:00 level=WARN msg="publish frame" tick=986 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.216-06:00 level=WARN msg="publish frame" tick=987 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.249-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.249-06:00 level=WARN msg="publish frame" tick=988 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.282-06:00 level=WARN msg="publish frame" tick=989 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.316-06:00 level=WARN msg="publish frame" tick=990 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.317-06:00 level=WARN msg="publish snapshot batch" tick=990 boids=200 error="PublishBatchToStream: 200 of 200 publishes failed (0 ack failures): enqueue stopped after 0 of 200 messages: not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.349-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.349-06:00 level=WARN msg="publish frame" tick=991 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.382-06:00 level=WARN msg="publish frame" tick=992 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.415-06:00 level=WARN msg="publish frame" tick=993 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.449-06:00 level=WARN msg="publish frame" tick=994 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.482-06:00 level=WARN msg="publish frame" tick=995 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.516-06:00 level=WARN msg="publish frame" tick=996 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.548-06:00 level=WARN msg="publish frame" tick=997 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.582-06:00 level=WARN msg="publish frame" tick=998 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.616-06:00 level=WARN msg="publish frame" tick=999 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.649-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.649-06:00 level=WARN msg="publish frame" tick=1000 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.682-06:00 level=WARN msg="publish frame" tick=1001 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.716-06:00 level=WARN msg="publish frame" tick=1002 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.749-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.750-06:00 level=WARN msg="publish frame" tick=1003 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.783-06:00 level=WARN msg="publish frame" tick=1004 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.816-06:00 level=WARN msg="publish frame" tick=1005 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.849-06:00 level=WARN msg="publish frame" tick=1006 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.883-06:00 level=WARN msg="publish frame" tick=1007 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.916-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.917-06:00 level=WARN msg="publish frame" tick=1008 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.950-06:00 level=WARN msg="publish frame" tick=1009 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:28.983-06:00 level=WARN msg="publish frame" tick=1010 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.016-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.017-06:00 level=WARN msg="publish frame" tick=1011 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.050-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.050-06:00 level=WARN msg="publish frame" tick=1012 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.083-06:00 level=WARN msg="publish frame" tick=1013 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.117-06:00 level=WARN msg="publish frame" tick=1014 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.150-06:00 level=WARN msg="publish frame" tick=1015 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.183-06:00 level=WARN msg="publish frame" tick=1016 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.217-06:00 level=WARN msg="publish frame" tick=1017 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.249-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.250-06:00 level=WARN msg="publish transition event" zone=wind-1 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:29.250-06:00 level=WARN msg="publish frame" tick=1018 error="not connected to NATS: connection lost"
+time=2026-12-03T14:59:55.343-06:00 level=INFO msg="System heartbeat" service=heartbeat uptime=1m0s goroutines=134 components_healthy=5 components_total=5
+time=2026-12-03T15:00:25.343-06:00 level=INFO msg="System heartbeat" service=heartbeat uptime=1m30s goroutines=134 components_healthy=5 components_total=5
+time=2026-12-03T15:00:55.343-06:00 level=INFO msg="System heartbeat" service=heartbeat uptime=2m0s goroutines=134 components_healthy=5 components_total=5
+time=2026-12-03T15:01:13.029-06:00 level=INFO msg="Metrics service stopped"
+time=2026-12-03T15:01:13.029-06:00 level=INFO msg="heartbeat stopped" service=heartbeat
+time=2026-12-03T15:01:13.032-06:00 level=INFO msg="component stopped gracefully" component=graph-ingest component=graph-ingest
+time=2026-12-03T15:01:13.033-06:00 level=INFO msg="SemBoids shutdown complete"

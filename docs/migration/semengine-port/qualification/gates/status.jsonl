@@ -1,0 +1,9 @@
+{"step":"build-native","rc":0,"seconds":2}
+{"step":"build-linux-amd64","rc":0,"seconds":2}
+{"step":"gofmt","rc":0,"seconds":0}
+{"step":"revive","rc":0,"seconds":1}
+{"step":"vet","rc":0,"seconds":0}
+{"step":"vet-integration","rc":0,"seconds":1}
+{"step":"race-unit","rc":0,"seconds":8}
+{"step":"race-integration","rc":0,"seconds":43}
+DONE

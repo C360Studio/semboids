@@ -21,37 +21,50 @@
   accepting a second substrate, `missing_families` using `and`). `analyze.py` adds the D6 hold-row measures
   (RULE_STATE records, `reclaims_pending`, applied-sequence log lines) and WebSocket connection ages (D5);
   `operations.py` adds the warm-restart index timeline (D6, #765); `campaign.py` adds the cold starts (D4).
-- [ ] 2.3 Harness image is `nats:2.15.0-alpine@sha256:ac8f88a6…d8d4`, read from `internal/natstest/nats-image`
+- [x] 2.3 Harness image is `nats:2.15.0-alpine@sha256:ac8f88a6…d8d4`, read from `internal/natstest/nats-image`
   (premise `load.py:21`). Check: manifest of the first run names it.
+  Done: every manifest names `nats:2.15.0-alpine@sha256:ac8f88a6…d8d4`.
 
 ## 3. Ordinary gates at `84eb826`
 
-- [ ] 3.1 Native and Linux/amd64 build, gofmt, revive, vet, integration vet; uncached `-race` unit and real-NATS
+- [x] 3.1 Native and Linux/amd64 build, gofmt, revive, vet, integration vet; uncached `-race` unit and real-NATS
   integration suites under `TZ=UTC`, at default parallelism. Check: counts reconciled by test name against the
   floor's 203 / 221 (`docs/migration/shared-pin/target/`), each added or removed test named with its PR.
-- [ ] 3.2 UI: `npm run lint`, `check`, `test`, `build` in `ui/`, stdout retained.
+  Done: all pass; 357 unit / 387 integration passes, 0 fail or skip; 7 / 10 floor names removed by #24 and #27
+  (`docs/migration/semengine-port/qualification/gates/reconcile.json`).
+- [x] 3.2 UI: `npm run lint`, `check`, `test`, `build` in `ui/`, stdout retained.
+  Done: lint, check (0 errors, 0 warnings), Vitest 35/35, build (`docs/migration/semengine-port/qualification/ui/`).
 
 ## 4. Workload campaign (D3–D5)
 
-- [ ] 4.1 Build A at `f0d9ce7` and B at `84eb826`; record SHA-256 and `go version -m` of each.
-- [ ] 4.2 A1 B1 A2 B2 stable, then churn, per D4; zone steering rules on in churn. Each run polled live; a run
+- [x] 4.1 Build A at `f0d9ce7` and B at `84eb826`; record SHA-256 and `go version -m` of each.
+  Done: A `3895adbb…`, B `67f68281…` (`-trimpath`, from `git archive`).
+- [x] 4.2 A1 B1 A2 B2 stable, then churn, per D4; zone steering rules on in churn. Each run polled live; a run
   wedged past twice its expected step is aborted and recorded.
-- [ ] 4.3 Three cold starts per arm at graph 30Hz, interleaved (PR #12's startup item, SemStreams #1447).
-- [ ] 4.4 Restart cases per arm (`operations.py`): process restart re-adopting managed boids; broker restart with
+  Done: eight valid runs, none excluded; polled every 30s, none wedged (`performance/comparison.json`).
+- [x] 4.3 Three cold starts per arm at graph 30Hz, interleaved (PR #12's startup item, SemStreams #1447).
+  Done: 6/6 started healthy and committing, no no-responder/circuit log; readiness gauges 0 under load on both
+  arms, so D6's readiness clause awaits a ruling (PR #55).
+- [x] 4.4 Restart cases per arm (`operations.py`): process restart re-adopting managed boids; broker restart with
   retained storage; index progress after it.
-- [ ] 4.5 Residual-risk measurements (D6): RULE_STATE records start → end per churn run; `reclaims_pending` max and
+  Done: all probes pass on both arms.
+- [x] 4.5 Residual-risk measurements (D6): RULE_STATE records start → end per churn run; `reclaims_pending` max and
   end; applied-sequence warnings; index plateau after the warm restart.
+  Done: see the report's hold table; #765 not observed at 30 boids.
 
 ## 5. Browser and demo
 
-- [ ] 5.1 Browser pass on B: both panes, flock colors, rule toggles, spawn, dial, reconnect after a broker or
+- [x] 5.1 Browser pass on B: both panes, flock colors, rule toggles, spawn, dial, reconnect after a broker or
   process restart; screenshot and observations retained.
-- [ ] 5.2 `task demo` end to end on its own broker; log retained.
+  Done: `docs/migration/semengine-port/qualification/browser/`.
+- [x] 5.2 `task demo` end to end on its own broker; log retained.
+  Done: `docs/migration/semengine-port/qualification/demo/demo.log`; demo broker removed afterwards.
 
 ## 6. Report and review
 
-- [ ] 6.1 `docs/migration/semengine-port/qualification/README.md` per D7; raw evidence `tar.gz` and
+- [x] 6.1 `docs/migration/semengine-port/qualification/README.md` per D7; raw evidence `tar.gz` and
   `SHA256SUMS.json`; each defect found filed (SemEngine upstream, SemBoids as an issue) and linked.
+  Done: no defect established; two unattributed observations listed in the report.
 - [ ] 6.2 Independent cross-provider Go and Svelte review of the evidence.
 - [ ] 6.3 Disposition table: each qualification blocker closed, or filed in SemEngine and waived by the owner by number.
 - [ ] 6.4 Archive this change after the approving review record.

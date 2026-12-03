@@ -1,0 +1,18 @@
+
+> semboids-ui@0.0.1 test
+> vitest run
+
+
+ RUN  v3.2.6 /private/tmp/q30/src/B/ui
+
+ ✓ src/lib/types/frame.test.ts (5 tests) 3ms
+ ✓ src/lib/stores/flock.test.ts (6 tests) 6ms
+ ✓ src/lib/stores/rules.test.ts (8 tests) 11ms
+ ✓ src/lib/stores/graph.test.ts (16 tests) 484ms
+   ✓ FlockPalette histories > keeps colours and fills the palette across random histories  472ms
+
+ Test Files  4 passed (4)
+      Tests  35 passed (35)
+   Start at  14:37:24
+   Duration  1.78s (transform 588ms, setup 0ms, collect 1.92s, tests 504ms, environment 1.54s, prepare 304ms)
+

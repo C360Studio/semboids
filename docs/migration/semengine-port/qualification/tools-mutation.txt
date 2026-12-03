@@ -1,0 +1,19 @@
+Measuring-tool mutation checks (qualify-semengine-alpha11 tasks 2.1, 2.2), run on 2026-12-03 at the tool commit 80db226.
+
+Go (scripts/ateam mutate, go test -overlay; cmd/sweep/main.go sha256 fda9829e03ee8d9d7c08f1e3ea4514f37b3da726bab58420025f3ebee5cc46a9 before and after):
+  rename: ingestUpdatedMetric = "semstreams_datamanager_entities_updated_total"
+    matched: main_test.go:175: ingested/s = 0, want 50
+    verdict: detection (TestSummarizeReadsSemEngineFamilies)
+  nopresence: ValidWindow without `len(neededMissing) == 0`
+    matched: main_test.go:221: semengine_graph_index_kv_operations_total absent at end: missing=[...] valid=true, want [...] valid=false
+    verdict: detection (TestSummarizeListsMissingFamilies)
+
+Python (cp of scripts/qualification + internal/natstest/nats-image to /tmp, one line mutated in the copy;
+`shasum -a 256 -c` on the real scripts/qualification/load.py: OK; unmutated copy: 13 tests OK):
+  name:    'entity_updates' suffix misspelt 'datamanager_entity_updated_total'
+           FAIL test_semengine_families_read_positive_samples -> detection
+  guard:   check_substrate accepts `substrate in linked` (a second substrate passes)
+           FAIL test_substrate_must_match_the_binary -> detection
+  missing: missing_families uses `and` (absent from one scrape not reported)
+           FAIL test_semengine_families_read_positive_samples -> detection
+A first attempt ran the copies under `python3 -I`, which cannot import sibling modules: invalid (import errors), rerun without -I.

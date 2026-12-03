@@ -1,0 +1,146 @@
+{
+  "accepted_stream_messages": 18426,
+  "accepted_stream_per_s": 409.4321387219321,
+  "no_retention_loss": true,
+  "completed_consumer_work_per_s": null,
+  "ineligible_reasons": [
+    "start: finite delivery limit can retire unprocessed work",
+    "end: finite delivery limit can retire unprocessed work"
+  ],
+  "ack_pending_start": 0,
+  "ack_pending_end": 0,
+  "redelivered_start": 0,
+  "redelivered_end": 0,
+  "measurement_warn_error_events": {
+    "WARN|Action firing cap reached, skipping|": 24
+  },
+  "critical_counters_start_end": {
+    "boids_graph_entities_published_total": {
+      "start": 4950.0,
+      "end": 23376.0
+    },
+    "boids_graph_snapshots_published_total": {
+      "start": 20.0,
+      "end": 65.0
+    },
+    "boids_graph_snapshots_dropped_total": {
+      "start": 0.0,
+      "end": 0.0
+    },
+    "semstreams_datamanager_entities_updated_total": {
+      "start": 5248.0,
+      "end": 23901.0
+    },
+    "boids_graph_neighbor_clear_failures_total": {
+      "start": 0.0,
+      "end": 0.0
+    },
+    "boids_lifecycle_reclaim_failures_total": {
+      "start": 0.0,
+      "end": 0.0
+    },
+    "boids_lifecycle_spawns_total": {
+      "start": 295.0,
+      "end": 520.0
+    },
+    "boids_lifecycle_culls_total": {
+      "start": 0.0,
+      "end": 2.0
+    },
+    "semstreams_graph_ingest_mutation_rejections_total": {
+      "start": null,
+      "end": null
+    },
+    "semstreams_graph_ingest_predicate_contract_rejections_total": {
+      "start": null,
+      "end": null
+    },
+    "semstreams_graph_ingest_entity_state_contract_rejections_total": {
+      "start": null,
+      "end": null
+    },
+    "semstreams_graph_index_events_processed_total": {
+      "start": 4019.0,
+      "end": 9867.0
+    },
+    "semstreams_websocket_messages_received_total": {
+      "start": 759.0,
+      "end": 2109.0
+    },
+    "semstreams_websocket_messages_sent_total": {
+      "start": 599.0,
+      "end": 1933.0
+    },
+    "semstreams_websocket_errors_total": {
+      "start": null,
+      "end": null
+    },
+    "semstreams_graph_ingest_poisoned_entities": {
+      "start": 0.0,
+      "end": 0.0
+    }
+  },
+  "missing_families": [
+    "semstreams_graph_ingest_mutation_rejections_total",
+    "semstreams_graph_ingest_predicate_contract_rejections_total",
+    "semstreams_graph_ingest_entity_state_contract_rejections_total",
+    "semstreams_websocket_errors_total"
+  ],
+  "websocket_error_series_end": null,
+  "rule_state_records": {
+    "start": 1022,
+    "end": 2716
+  },
+  "reclaims_pending": {
+    "samples": 14,
+    "missing_samples": 14,
+    "max": null,
+    "final": null
+  },
+  "applied_sequence_log_lines": [],
+  "offered_load": {
+    "observed_offered_entities": 18426,
+    "observed_snapshot_offers": 45,
+    "inferred_offered_entities_per_s": 409.4321387219321,
+    "missing_frame_ticks": 0,
+    "ineligible_reasons": [],
+    "boundary_caveat": "frame receipt vs scrape boundaries can shift one snapshot"
+  },
+  "intended_churn_spawns_per_s": 5.0,
+  "physics_hashes": {
+    "300": "0501cd984068ad04257db7de2ccd0fffd38979a95d97c8f11e67eebd76875b82",
+    "600": "a77fb1225d1c57fc8dcb553a15ef146cb4b6bf4c825998888855fcc436f6c97a",
+    "900": "fc671f210f0a9c8e389990b6a5c28461807d723845b859343957cd8d7327644f",
+    "1200": "710c1ed2613c69f7efb95e50d12ccc1599beb2d042f1b0e3cb5171adf8caf83b",
+    "1500": "6e134b8af09d91add64ded5643159d9f3b23719082a9f9d90a4824aa07252dd9",
+    "1800": "54a1577eba3615f1a5d4c4a6e234e1b5e6f345790917fc38cc2b4574fc8a802b",
+    "2100": "3e59bf4d2ea4ca47b77d98692d4721402e4f9bfce71cc79dce24ac5de67e38cf"
+  },
+  "websocket_ticks_missing_against_nats_window": 16,
+  "websocket_coverage_boundary_caveat": "separate receipt timestamps can move one edge tick across boundary",
+  "websocket_events_in_window": [
+    {
+      "at": 1796330857.092,
+      "event": "closed 1006 "
+    },
+    {
+      "at": 1796330857.593,
+      "event": "connected"
+    }
+  ],
+  "websocket_reconnect_seconds": [
+    0.500999927520752
+  ],
+  "websocket_connection_ages": [
+    {
+      "closed": "closed 1006 ",
+      "age_seconds": 59.99900007247925
+    },
+    {
+      "closed": "closed 1000 ",
+      "age_seconds": 4.4670000076293945
+    }
+  ],
+  "websocket_max_gap_seconds": 0.567000150680542,
+  "websocket_max_age_ms": 16.0
+}

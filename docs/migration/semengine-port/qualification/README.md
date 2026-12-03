@@ -1,0 +1,197 @@
+# SemBoids on SemEngine alpha.11: full workload qualification (#30)
+
+Plan: `openspec/changes/qualify-semengine-alpha11/` (design D1–D7, approved by the judge at `sha256:4d8069186ba5`,
+PR #55 comment 7391387097). Run on 2026-12-03 by claude (opus, high).
+
+**Status: the workload qualifies with no regression, and #30 stays blocked on holds.** On every throughput and
+latency measure, SemEngine (B) is either equal to the frozen SemStreams build (A) or better in both pairs with
+separated ranges. Every hard floor passes, and the carried WebSocket disconnect is gone. #30 cannot close yet:
+SemEngine #836 and #867 are open holds that each need closure or the owner's waiver by number, and hold 2's
+closure criterion needs a ruling (see *Holds*).
+
+## Exact inputs
+
+| | A (baseline) | B (target) |
+| --- | --- | --- |
+| SemBoids | `f0d9ce7` | `84eb826` (`main`) |
+| Substrate | SemStreams `v1.0.0-beta.162.0.20260930150212-8b99efe9c66a` | SemEngine `v0.1.0-alpha.11` |
+| Go toolchain (from each `go.mod`) | go1.26.4 | go1.26.11 |
+| Binary SHA-256 (`-trimpath`) | `3895adbb…a435f9d` | `67f68281…afa37258` |
+
+Both binaries were built from a `git archive` of their commit. The full SHAs and `go version -m` output are in every
+run's `manifest.json`. Each run started a **fresh broker container** from
+`nats:2.15.0-alpine@sha256:ac8f88a6494bffc2c2a5289a0ca61cb28a9145c11ba5677cf24265d07f46d8d4`
+(`internal/natstest/nats-image`) and removed it afterwards. The dev broker `semboids-nats` was never used or
+touched. The host was macOS arm64 with 12 logical CPUs. Load average was 3.9–9.5 across the campaign (recorded per
+run). No gates or builds of mine overlapped the campaign, but other sessions on the host were not ruled out, so the
+results are ratios, not absolute rates.
+
+## Measuring tools (D1, D2)
+
+- `cmd/sweep` now reads the `semengine_` families. It lists every family absent from either scrape and invalidates a
+  window when it lacks a family it needs (`TestSummarizeReadsSemEngineFamilies`, `TestSummarizeListsMissingFamilies`).
+- The `scripts/qualification` tools take `--substrate` and build every family name from one table. They refuse a
+  binary that links a different substrate and report absent families as missing.
+- Mutation checks gave `detection` in all five cases ([tools-mutation.txt](tools-mutation.txt)).
+- The rejection families and `websocket_errors_total` are absent on **both** substrates in every run. A labelled
+  family with no series is dropped from the scrape, so they are reported as missing, not as zero, as at the floor.
+
+## Ordinary and UI gates at `84eb826`
+
+[gates/status.jsonl](gates/status.jsonl):
+- Passed: native and `linux/amd64` build, gofmt, revive, vet, and integration vet.
+- Uncached `-race` unit suite, `TZ=UTC`: **357 passes, 0 fail or skip**.
+- Uncached real-NATS integration suite, `-race`, default parallelism, `TZ=UTC`: **387 passes, 0 fail or skip**.
+
+Reconciled by test name against the floor's 203/221 ([gates/reconcile.json](gates/reconcile.json)):
+- Removed: 7 unit and 10 integration names. All are community/LPA tests: `TestLPALibraryOnDisjointCliques` in #24
+  (`caba006`); `TestBridgeCommunityInversion`, `TestDecodeCommunity` (+4 subtests), `TestCommunityDataRemainsOptional`,
+  `TestDebugDumpOutgoingIndex` and `TestLPADistinguishesDisjointFlocks` in #27 (`6ba49b1`), as ruled in #19.
+- Added: 161 unit and 176 integration names.
+
+UI, Node v22.20.0 ([ui/](ui/)): lint passes; svelte-check reports 353 files, 0 errors, 0 warnings; Vitest passes
+35/35; the build passes.
+
+## Workload campaign (D3–D5)
+
+The method is unchanged from #28: A1 B1 A2 B2 stable, then churn. Seed 1, 200 boids, 20s warmup, 45s window. Each
+run started at 0Hz and was admitted only on full public readiness before the dial was activated. Stable uses graph
+30Hz with no zones. Churn uses graph 1Hz, three zones with steering rules on, cull on, and churn 1Hz × 5. All eight
+runs and the six cold starts were valid and none was excluded. The two harness smoke runs (`smoke/`) are excluded
+as trials. Raw data: [performance/qualification-evidence.tar.gz](performance/qualification-evidence.tar.gz)
+(index with SHA-256). Derived data: [performance/comparison.json](performance/comparison.json).
+
+Paired B/A ratios. Lower throughput is worse; higher latency or backlog growth is worse.
+
+| Profile, measure | A1, A2 | B1, B2 | B/A pair 1, 2 | Direction |
+| --- | --- | --- | --- | --- |
+| stable, offered/s | 5,999.5, 5,999.0 | 5,999.3, 5,999.5 | 1.000, 1.000 | matched load |
+| stable, committed writes/s | 2,533, 2,518 | 3,690, 3,633 | **1.457, 1.443** | both new better than both old (separated) |
+| stable, backlog growth/s | 3,466, 3,481 | 2,310, 2,367 | 0.666, 0.680 | both new better (separated) |
+| stable, e2e p50 s | 24.73, 24.12 | 15.43, 16.15 | 0.624, 0.669 | both new better (separated) |
+| stable, e2e p99 s | 63.83, 63.61 | 32.40, 32.43 | 0.508, 0.510 | both new better (separated) |
+| churn, offered/s | 409.97, 409.43 | 409.94, 409.96 | 1.000, 1.001 | matched load |
+| churn, committed writes/s | 414.97, 414.48 | 414.96, 414.99 | 1.000, 1.001 | no repeatable direction (both equal to offered) |
+| churn, backlog growth/s | 0, 0 | 0, 0 | n/a | equal: 0 → 0 outstanding in all four |
+| churn, e2e p50 s | 0.116, 0.110 | 0.065, 0.066 | 0.560, 0.603 | both new better (separated) |
+| churn, e2e p99 s | 0.304, 0.335 | 0.248, 0.249 | 0.816, 0.742 | both new better (separated) |
+
+Stable is an overload on both arms: about 6,000/s offered against roughly 2,500 (A) and 3,700 (B) committed. The
+gain is in how far behind each falls, not a keep-up result. Churn keeps up on both arms.
+
+**Hard floors on B (D5): all pass** (`target_hard_floors` in `comparison.json`):
+- Physics 29.997–30.018 FPS with 0 missed NATS ticks. Maximum frame gap was 37–46ms on B and 38–46ms on A.
+- Churn committed equals offered within 1.3%, with an end backlog of 0.
+- WebSocket deficit is 0.
+- Boid-state SHA-256 at ticks 300 to 2100 (7 ticks) is **identical across all four stable runs, A and B** (correctness).
+
+**Carried WebSocket behavior (D5), measured against the frozen behavior:**
+
+| | A (4 runs) | B (4 runs) |
+| --- | --- | --- |
+| Disconnects in window | 1 per run, close 1006 at connection age 60.0s | none; the connection lived 64.97s and was closed 1000 by the observer at the end |
+| Reconnect delay | 0.501–0.503s | n/a |
+| Max frame gap | 0.533–0.567s | 0.038–0.066s |
+| Whole-window tick deficit | 15, 15, 15, 16 | 0, 0, 0, 0 |
+
+The 60-second read-deadline disconnect from #20's floor no longer reproduces on SemEngine. A still shows it.
+
+Firing-cap warnings appear only on A (2 and 24 per churn run). B's steering publishes are uncapped (#29 D2), and B
+never wrote a capped-action series.
+
+## Cold starts at graph 30Hz (hold 2, D4)
+
+These are three interleaved runs per arm with no readiness admission: the dial is at 30Hz from process start, with a
+30s window. **All six:**
+- every component was started and healthy at the end;
+- both providers reported `bootstrap_complete` 1;
+- writes committed throughout (A 2,533–2,593/s, B 3,573–3,742/s; physics 29.99–30.03 FPS);
+- no `no responders`, `circuit` or `not connected` log line;
+- the process exited 0.
+
+The frozen-pin failure (shared-pin design D8) did not reproduce on either arm on this broker. In every sample the
+readiness gauges read 0 (`building`), with ingest lag rising to 108–113k (B) and 167–169k (A). The same gauges also
+read 0 throughout every 1Hz churn run on both arms, and after the demo's broker restart at 1Hz. The gauge reports 0
+under any continuous load, so D6's "reach full readiness" cannot be met under load by either substrate. See
+*Holds*.
+
+## Restart cases (D6, D7 host/operations)
+
+Both arms used a fresh broker and 30 boids at 1Hz ([operations runs in the archive](performance/summaries)):
+
+| Probe | A | B |
+| --- | --- | --- |
+| Fresh startup | 30 boids, ENTITY_STATES 30 | same |
+| Process restart, retained broker | re-adopts 30 boids; 30 keys (seq 30 → 60) | same |
+| Warm-restart index progress (#765) | 34 increases in 35s, max lag 30, final 8 | 34 increases in 35s, max lag 30, final 15 |
+| Broker restart, retained storage | seq 1110 retained; graph writes resume to 1140 | same |
+| Index progress after broker reconnect | 1110 → 1120 | 1140 → 1143 |
+| SIGTERM | exit 0, 0.04s | exit 0, 0.04–0.08s |
+| SIGTERM during stalled NATS handshake | exit 1 after 5.03s (dial timeout) | exit 1 in 0.004s |
+| Occupied API port (IPv4 + IPv6) | exit 1 in 0.17s, explicit bind error | exit 1 in 0.12s, explicit bind error |
+
+#765 was not observed at 30 boids over a 35s window. The upstream plateau was at 41.5k entities, so this workload
+does not reach that size.
+
+## Browser pass and `task demo` (B)
+
+`task demo` ran end to end from an archive of `84eb826`, on its own broker (`semboids-demo-nats`, created by the
+script and removed afterwards) ([demo/demo.log](demo/demo.log)). In the browser
+([observations](browser/observations.json); [screenshots](browser/)):
+- both panes rendered, with flock colours;
+- Predator off and on was reflected in the backend log and `/boids/rules`;
+- spawn took 200 → 225 boids, with 0 refused;
+- the dial went 1 → 5 → 1;
+- 2 culls ran with 0 reclaim failures and 0 fence errors.
+
+After a backend restart the UI reconnected on its own backoff in about 15s. After a broker restart, frames and graph
+writes resumed. I did not read the browser console. The task exited 143 because I stopped it with SIGTERM.
+
+## D7 capabilities
+
+| Capability | Evidence at B | Result |
+| --- | --- | --- |
+| Graph mutation/ingest | gates; stable/churn committed writes; cold starts | qualified; better than A |
+| Relationship correctness | neighbor reconcile and empty-clear integration tests (#26); cull-fence tests; graph pane | qualified (integration tests) |
+| Rules | churn runs with steering on: `predator-flee`/`clear` fired 264 and 146 times; live toggles | qualified |
+| Lifecycle | 225 spawns per churn run, 0 refused; re-adoption on restart; demo culls and reclaims | qualified; churn windows had 0 culls on B (see below) |
+| Clustering | graph pane flock colours (#27) | qualified (browser observation) |
+| Transport | WebSocket deficit 0; frames after both restarts; graph pane redrawn after the broker restart | qualified; better than A |
+| Host/operations | restart, cancellation and port-conflict probes; `task demo` | qualified |
+| Measurement | D1/D2 tools, mutation checks, missing families listed | qualified |
+
+## Holds
+
+| Hold | Measured at B | Disposition |
+| --- | --- | --- |
+| 1. Delayed-snapshot resurrection | `TestReclaimedBoidRejectsDelayedPreCullSnapshot` and `TestReusedBoidIDWaitsForItsPredecessorsDelete` pass in the uncached race integration suite. Churn and demo show 0 reclaim failures and 0 fence errors. | Closed under D6. The workload barely exercises it: B's churn windows saw 0 culls (A: 0 and 2) and the demo saw 2. |
+| 2. Cold start at 30Hz | 3/3 cold starts started, healthy, bootstrapped and committing writes, with no no-responder or circuit log. Readiness gauge was 0 throughout (above). | **Ruling needed:** the D6 readiness clause cannot be met under load on either pin. Question on PR #55. |
+| SemEngine #836 (RULE_STATE growth) | RULE_STATE records per churn run: B 978 → 1,911 and 998 → 2,426 (A 826 → 1,365 and 1,022 → 2,716) | **Open**: owed by the owner, closure or a waiver naming #836 |
+| SemEngine #867 (missing applied-sequence record held silently) | `reclaims_pending` max 0 and final 0 in both B churn runs; no applied-sequence warning (only a benign orphaned-port finding and the handler registration line). These observations cannot tell a missing record from ordinary waiting. | **Open**: owed by the owner, closure or a waiver naming #867 |
+| SemEngine #765 (index plateau after warm restart) | progress shown at 30 boids over 35s | not observed; not a hold |
+
+## Observations not attributed
+
+- **0 culls in B's churn windows (A: 0 and 2; floor: 1 and 6).** `predator-cull` fires on a lingered boid. On A,
+  steering stops after three firings (the cap), so boids can linger. #29 made B's steering uncapped. That is the
+  likely cause, but it is not proven here. The cull path did run on B in the demo (2 culls, clean reclaim).
+- **Graph-pane edges.** After the demo's broker restart the graph pane drew more long edges across the pane
+  ([screenshot](browser/03-after-broker-restart.png)). These are probably neighbor edges across the world's wrap
+  edge, drawn at real positions. This was not investigated, and UI source is unchanged by the port.
+
+## Reproduce
+
+```sh
+git archive f0d9ce7 | tar -x -C /tmp/A && git archive 84eb826 | tar -x -C /tmp/B
+(cd /tmp/A && go build -trimpath -o /tmp/semboids-A ./cmd/semboids)
+(cd /tmp/B && go build -trimpath -o /tmp/semboids-B ./cmd/semboids)
+python3 scripts/qualification/campaign.py --baseline-binary /tmp/semboids-A --baseline-source /tmp/A \
+  --target-binary /tmp/semboids-B --target-source /tmp/B --out /tmp/runs/campaign
+python3 scripts/qualification/aggregate.py /tmp/runs/campaign --out /tmp/runs/comparison.json
+python3 scripts/qualification/operations.py --binary /tmp/semboids-B --source /tmp/B --substrate semengine \
+  --label operations-target --out /tmp/runs/operations/target
+```
+
+Not checked: the browser console; frames lost during the demo's broker outage; the A arm's UI. Residual risk: two
+pairs per profile on a host not proven exclusive; the reclaim path under churn load on B is shown by tests and the
+demo, not by the campaign.
