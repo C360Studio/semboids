@@ -30,27 +30,35 @@ SHALL be surfaced via log and metric.
 
 ### Requirement: Reclamation waits until no queued snapshot can recreate the boid
 After the snapshot publisher confirms it will not publish a culled boid
-again, the sim SHALL publish one fence snapshot of the boid, take its stream
-sequence as the fence, and SHALL NOT delete the boid until graph-ingest's
+again, the sim SHALL publish one identity-only fence marker for the boid,
+take its stream sequence as the fence, and SHALL NOT delete the boid until graph-ingest's
 supported applied-sequence read reports that boid applied through the fence
 in the current stream generation. Any doubt SHALL keep the boid pending.
 Polling SHALL run off the physics loop, with no deadline, and the fence
 SHALL NOT be persisted.
 
-#### Scenario: A pre-cull snapshot already in the stream cannot recreate the boid
-- **GIVEN** a boid whose pre-cull snapshot has been accepted by the ENTITY
-  stream but not yet applied by graph-ingest
+#### Scenario: A snapshot queued ahead of the fence is applied before the delete
+- **GIVEN** a pre-cull snapshot delivered to graph-ingest and queued on the
+  boid's lane ahead of the fence marker, including one still held there when
+  its final ack wait expires while other lanes advance the acknowledgement
+  floor past it
 - **WHEN** the boid is culled and reclaimed
-- **THEN** no delete is issued while that snapshot is unapplied, and once it
-  is applied the boid is deleted and stays absent after graph-ingest drains
+- **THEN** no delete is issued until that snapshot and then the fence marker
+  are applied, and the boid stays absent after graph-ingest drains
 
-#### Scenario: A snapshot held past its final delivery cannot recreate the boid
-- **GIVEN** a pre-cull snapshot delivered to graph-ingest and still queued
-  on the boid's lane when its final ack wait expires, while other lanes
-  advance the consumer's acknowledgement floor past it
-- **WHEN** the boid is culled and reclaimed
-- **THEN** the delete waits until the fence snapshot is recorded as applied,
-  and the held snapshot cannot write the boid back afterwards
+#### Scenario: A snapshot reaching the lane after the fence cannot recreate the boid
+- **GIVEN** a pre-cull snapshot accepted by the ENTITY stream but delayed
+  until after the fence marker was applied and the boid was deleted
+- **WHEN** graph-ingest delivers that snapshot
+- **THEN** the delete was not held for it, and graph-ingest settles it
+  without recreating the boid
+
+#### Scenario: A boid with no snapshot is fenced and reclaimed
+- **GIVEN** a boid culled before any snapshot of it was published, with the
+  snapshot cadence at zero
+- **WHEN** the boid is reclaimed
+- **THEN** its fence marker is applied and the entity is deleted, without
+  enabling snapshots or writing position facts
 
 #### Scenario: Backlog delays reclamation visibly
 - **GIVEN** graph-ingest far behind the fence
@@ -65,8 +73,10 @@ SHALL NOT be persisted.
   pending gauge still includes it
 
 #### Scenario: A retained culled boid is fenced after restart
-- **GIVEN** a culled boid retained in ENTITY_STATES across a restart, and
-  snapshots of it from before and after the restart in the stream
+- **GIVEN** a culled boid retained in ENTITY_STATES across a restart, either
+  with snapshots of it from before and after the restart in the stream or
+  holding only its lifecycle phase
 - **WHEN** the cull watcher's initial sync observes it
-- **THEN** its delete waits for a fence snapshot published after the new
-  publisher confirms the exclusion, covering both sets of snapshots
+- **THEN** its delete waits for a fence marker published after the new
+  publisher confirms the exclusion, and no missing snapshot state licenses
+  the delete

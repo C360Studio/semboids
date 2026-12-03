@@ -1,8 +1,9 @@
 ## 1. Approval
 
-- [x] 1.1 Judge accepted D1–D4 in `proposal.md` and `design.md` at `sha256:cf11568636e4`. Q2 was ruled (c) on PR #43
-  (2026-12-03T00:36:04Z). Q1 was ruled on PR #43
-  (2026-12-03T00:24:24Z); the approval at `sha256:5e04ce107b7f` was declined (2026-12-03T00:27:39Z) and D2/D4 revised.
+- [ ] 1.1 Hold: OPEN-Q proposal awaits owner approval. A fresh judge (hold-my-beer) or the owner approves
+  `proposal.md` and `design.md` at the digest `task spec:queue` prints. History: Q1 ruled (2026-12-03T00:24:24Z);
+  approval at `sha256:5e04ce107b7f` declined (00:27:39Z); Q2 ruled (c) (00:36:04Z); accepted at `sha256:cf11568636e4`
+  (00:41:26Z), superseded by the review round 1 edits to D2 and D4 (section 4).
 
 ## 2. Implementation (owned by #37, on the SemEngine port branch per Q1)
 
@@ -13,8 +14,9 @@
   after that batch returns and that the next queued snapshot publishes no boid 7 (literal IDs); mutation check
   reports `detection`.
 - [ ] 2.2 Fence waiter (D2, D3). Premise: today the delete is submitted at observation (`internal/sim/lifecycle.go:
-  159-162`). After the publisher confirms, publish one fence Graphable for the boid (its last published state, no
-  lifecycle triple) with `PublishToStreamWithAck` and keep its stream sequence F; hold `(F, entityID)` until
+  159-162`). After the publisher confirms, publish one fence marker for the boid (a SemBoids-owned Graphable built
+  from the entity ID alone: one reclaim-fence triple with a per-cull token; no position, velocity, neighbor or
+  lifecycle facts; its payload registration lands wherever #22 puts payload registration) with `PublishToStreamWithAck` and keep its stream sequence F; hold `(F, entityID)` until
   graph-ingest's supported read (C360Studio/semengine#863) reports the boid applied through F in the current
   generation, never by decoding `GRAPH_INGEST_APPLIED_SEQ`; then submit today's `deleteEntity`
   (`lifecycle.go:174-217`) unchanged. One waiter polls every 250 ms only while entries are pending; a missing key,
@@ -24,15 +26,21 @@
   (`internal/sim/component.go:575-640` unchanged). Blocked until semengine#863 ships in the port's pin.
 - [ ] 2.3 Rewrite `TestReclaimedBoidRejectsDelayedPreCullSnapshot` (D4). Premise: it publishes the held bytes after
   the delete (`internal/boidgraph/reclamation_qualification_test.go:46-50`). Run graph-ingest with two lanes,
-  `max_deliver` 1 and a short `ack_wait`; queue the held pre-cull snapshot behind a burst on the boid's FNV-1a lane
+  `max_deliver` 1 and a short `ack_wait`, and verify four schedules independently, each asserting its precondition
+  (else `inconclusive`, retried):
+  (1) queued ahead: hold the pre-cull snapshot behind a burst on the boid's FNV-1a lane
   (`pkg/dispatch/keyed_pool.go:203-215`) while the other lane acks; assert its sequence is in `MAX_DELIVERY_EVENTS`
-  and below the ack floor (else `inconclusive`, retried); run the fenced reclaim; assert no delete while it is
-  unapplied, then not-found once graph-ingest is idle. On alpha.10, also observe an older same-generation input of
-  the boid reach the absent entity after the fence and the delete (for example, release one held after the delete
-  and see graph-ingest settle it with the entity still absent); a quiet-period absence alone does not prove the late
-  path ran (approval ruling on PR #43, 2026-12-03T00:41:26Z). Negative control: an ack-floor release in the same
-  schedule must observe the resurrection. Check: both pass at the port branch's pin,
-  and the test joins the ordinary integration gate.
+  and below the ack floor; assert no delete until it and the marker apply, then not-found once graph-ingest is idle.
+  Negative control: an ack-floor release in this schedule must observe the resurrection.
+  (2) delayed past the fence: hold an older same-generation pre-cull snapshot out of the lane until the marker has
+  applied and the delete has committed, then release it; observe graph-ingest settle that delivery (its sequence
+  acked, or the late-path drop counted) with the entity still absent. A quiet-period absence alone does not prove the
+  late path ran (approval ruling on PR #43, 2026-12-03T00:41:26Z).
+  (3) cull before the first snapshot with `graph_hz` 0 (`internal/sim/component.go:345-348`): the marker applies and
+  the entity is reclaimed; the dial stays 0 and no position triple is written.
+  (4) restart with a retained lifecycle-only culled entry: the initial sync fences it, the marker applies, the entity
+  is reclaimed, and no position triple is written.
+  Check: all pass at the port branch's pin, and the test joins the ordinary integration gate.
 - [ ] 2.4 Update `reclaimRetries`' premise comment (`lifecycle.go:35-38`) and cite the new requirements from each
   new or changed test (`// spec: boid-lifecycle / Reclamation waits until no queued snapshot can recreate the boid`,
   `// spec: graph-snapshots / The publisher stops publishing a culled boid`). Check: `task test:spec`.
@@ -42,3 +50,11 @@
 - [x] 3.1 `task spec:check` passes on this change.
 - [ ] 3.2 Archive this change in #37's pull request once section 2 is done and its review record approves; this
   design PR merges it unarchived, because archiving now would write unbuilt behavior into `openspec/specs/` (Q1).
+
+## 4. Review round 1 (PR #43, codex gpt-6.2-astra high, REQUEST CHANGES at 7b433c0)
+
+- [x] 4.1 Finding 1: fence a boid with no published snapshot. D2's fence input is now an identity-only marker built
+  from the entity ID; D4 and task 2.3 add the dial-0 and lifecycle-only restart schedules; the restart scenario says
+  no missing snapshot state licenses a delete.
+- [x] 4.2 Finding 2: the pre-cull scenario is split into "queued ahead of the fence" (delete waits) and "reaching the
+  lane after the fence" (delete proceeds; the late delivery settles without recreation), matching task 2.3.
