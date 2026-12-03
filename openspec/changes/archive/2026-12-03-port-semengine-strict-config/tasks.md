@@ -48,4 +48,4 @@
 
 ## 7. Close
 
-- [ ] 7.1 After the approving review record, archive this change in a document-only commit.
+- [x] 7.1 After the approving review record, archive this change in a document-only commit.
