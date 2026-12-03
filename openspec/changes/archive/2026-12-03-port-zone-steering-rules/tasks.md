@@ -88,4 +88,4 @@
 
 ## 8. Close
 
-- [ ] 8.1 Archive this change after the approving review record, in a documents-only commit.
+- [x] 8.1 Archive this change after the approving review record, in a documents-only commit.
