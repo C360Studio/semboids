@@ -92,3 +92,56 @@ and is not required here.
 - **THEN** its delete waits for a fence marker published after the new
   publisher confirms the exclusion, and no missing snapshot state licenses
   the delete
+
+### Requirement: A reused boid ID is reclaimed once per lifetime
+Each observed cull SHALL open a lifetime for the boid's key: one physics
+removal of the boid live then, one fence marker and one delete; repeated
+culled updates in it SHALL NOT start another reclaim. The lifetime SHALL end
+only when its delete has completed (success or not-found) and the ordered
+entity watch has delivered the key's deletion, in either order. A failed
+read, a timeout or an ambiguous delete SHALL NOT end it, nor SHALL a
+notification from an earlier lifetime.
+
+#### Scenario: A lifetime ends only when both completions arrive
+- **GIVEN** a successor held on a culled boid's ID
+- **WHEN** only one of the delete's completion and the watch's deletion of
+  that key has arrived, in either order
+- **THEN** the successor stays held, and it is released once the other
+  arrives
+
+#### Scenario: A successor's cull is its own reclaim
+- **GIVEN** an active successor at a reused ID, in either spawn ordering
+- **WHEN** it is culled through lifecycle, with the culled update delivered
+  more than once
+- **THEN** it gets its own physics removal, its own fence marker and one
+  fenced delete, and is authoritatively absent once graph-ingest drains
+
+### Requirement: A spawn reusing a culled boid's ID waits for its delete
+After a restart the sim SHALL admit fresh spawns only once the cull watcher's
+initial replay has delivered every retained entry. A fresh spawn given an ID
+whose lifetime is open (a successor) SHALL fly in physics without stalling
+ticks or other boids, and its lifecycle Create SHALL wait for that lifetime to
+end without holding a reclaim worker; an "already managed" answer fails it.
+Seeds keep their existing reattachment semantics.
+
+#### Scenario: Spawns wait for the boot replay
+- **GIVEN** a restart with a retained culled entry the watcher has not yet
+  replayed
+- **WHEN** a fresh spawn is requested before the replay completes
+- **THEN** no fresh boid is allocated until the replay has delivered every
+  retained entry
+
+#### Scenario: A spawn before the old delete waits for it
+- **GIVEN** a restarted sim with a retained culled boid 2 whose fence or
+  delete is still held
+- **WHEN** a fresh spawn is handed ID 2 and ticks and snapshots continue
+- **THEN** other boids keep moving and publishing, no Create or graph write is
+  made for the successor, and the retained boid 2 stays culled; once its
+  delete completes the successor is created, becomes active and publishes
+  new positions at ID 2
+
+#### Scenario: A spawn after the old delete is a new lifetime
+- **GIVEN** a restarted sim whose retained culled boid 2 was deleted and is
+  authoritatively absent
+- **WHEN** a fresh spawn is handed ID 2
+- **THEN** it is created at ID 2, becomes active and publishes fresh positions

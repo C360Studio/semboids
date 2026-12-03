@@ -1,8 +1,11 @@
 ## 1. Approval
 
-- [x] 1.1 The judge accepted the revised proposal and design at `sha256:6c04b69c51d0`. History: Q1 ruled (2026-12-03T00:24:24Z);
-  approval at `sha256:5e04ce107b7f` declined (00:27:39Z); Q2 ruled (c) (00:36:04Z); accepted at `sha256:cf11568636e4`
-  (00:41:26Z), superseded by the review round 1 edits to D2 and D4 (section 4).
+- [ ] 1.1 Owner (or judge under hold-my-beer) approves the proposal and design amended for the round 2 finding 1
+  ruling (option B, D5). History: Q1 ruled (2026-12-03T00:24:24Z); approval at `sha256:5e04ce107b7f` declined
+  (00:27:39Z); Q2 ruled (c) (00:36:04Z); accepted at `sha256:cf11568636e4` (00:41:26Z), superseded by the review
+  round 1 edits to D2 and D4 (section 4); accepted at `sha256:6c04b69c51d0`, superseded by this amendment
+  (#37 issuecomment-7388807578).
+  Hold: OPEN-Q proposal awaits owner approval
 
 ## 2. Implementation (owned by #37, on the SemEngine port branch per Q1)
 
@@ -114,8 +117,7 @@
 
 - [ ] 6.1 Finding 1: reclamation and the watcher still treat a reused ID's two lifetimes as one boid. A spawn
   before the old delete loses its entity to the old reclaim; a spawn after it is never culled (`seen[id]` in
-  `runCullWatcher`). This extends the boot race design.md lists as out of scope.
-  Hold: OPEN-Q scope and approach for ID reuse across restarts, asked on PR #52 (options and recommendation there).
+  `runCullWatcher`). Ruled option B (#37 issuecomment-7388807578): built in section 7 after task 1.1.
 - [x] 6.2 Finding 3: closed at 857ad63 by the ruling (section 5.3).
 - [x] 6.3 Finding 4: the schedules await the reclaim worker's delete result (`deleteWitness.awaitDeleted`, failing
   with the last delete error) before draining, checking absence and classifying the log. Overlays: a success
@@ -124,3 +126,26 @@
 - [x] 6.4 The restart schedule's absence checks accept only a classified not-found; any other read error keeps
   waiting.
 
+
+## 7. Reused-ID lifetimes (round 2 finding 1, option B, design D5; after task 1.1)
+
+- [ ] 7.1 Admission: in `internal/sim/{component,population,lifecycle}.go`, fresh spawns are drained and allocated
+  only after the cull watcher's initial replay completes; a watch that cannot start keeps them held; seeds keep
+  reattachment. The predecessor's staged removal applies to the predecessor only. Check: a focused test pins the
+  boot replay/admission race (spawn requested before replay completes gets no retained culled ID).
+- [ ] 7.2 Lifetimes: replace the process-long `seen[id]` with a per-key lifetime that distinguishes marker applied,
+  delete submitted and lifetime ended; repeated culled updates start one reclaim; the lifetime ends on a completed
+  delete (success or not-found) plus the ordered KV delete/purge, in either order; stale callbacks are ignored; a
+  failed read, timeout or ambiguous delete never ends it. D2's positive check, the revision-fenced delete, bounded
+  conflict retry and the finding 3 metrics are unchanged. Check: focused tests for delayed watch and delayed
+  delete-worker completion, each order.
+- [ ] 7.3 Held successor: the publisher keeps a key closed (snapshots and neighbor reconciles) until the sim
+  releases it, with the removal watermark still rejecting stale snapshots afterwards; the spawn creator parks a
+  closed key's Create without holding a worker, runs it on release, and treats "already managed" as a failure for a
+  successor. Check: unit tests over the publisher and creator.
+- [ ] 7.4 Qualifier: extend `restartThenSpawn` (two seeds, retained culled ID 2, real allocator, watcher, creator,
+  publisher and reclaimer; bounded event waits) with both spawn orderings as the boid-lifecycle scenarios state,
+  including the interval after marker release and before delete completion; in both, cull the successor through
+  lifecycle with duplicate culled updates and require its own removal, marker and one fenced delete, then classified
+  not-found. Existing schedules stay. Check: mutants reopening the key early and restoring process-long `seen[id]`
+  report `detection`; `task verify` and the integration gate pass.
