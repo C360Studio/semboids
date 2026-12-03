@@ -12,13 +12,14 @@ Approving accepts the recommended option of each decision unless you name anothe
   invalid when a series it needs is missing, and reports the rejection series as missing rather than zero.
 - Both builds run against a fresh, throwaway broker per run, on the broker image SemEngine tests on; the local
   development broker and its old data are never touched.
-- The comparison repeats the earlier method run for run (two old/new pairs each of the steady and the churn load,
-  zone steering on in churn), and adds three cold starts at full load per build for the startup hold.
-- SemEngine counts as slower only when both new runs fall below both old runs, or when a hard floor fails (physics
-  rate, identical flock state, keeping up under churn, no worse browser delivery); otherwise the report says
-  "no repeatable direction" and gives the ratios.
-- Every open SemEngine defect the workload runs into is listed as a hold that needs your waiver by number,
-  including the two already filed (record growth under churn; a missing applied-sequence record held silently).
+- The comparison repeats the earlier method run for run (two interleaved old/new pairs each of the steady and the
+  churn load, zone steering on in churn), and adds three cold starts at full load per build for the startup hold.
+- SemEngine counts as slower only when both new runs fall below both old runs with no overlap, or when a hard floor
+  fails (physics rate, identical flock state, keeping up under churn, no worse browser delivery); the report gives
+  each pair's direction and ratio, and any worse browser disconnect behavior is investigated even if it passes.
+- The two SemEngine defects already filed (rule records growing under churn, #836; a missing applied-sequence
+  record held silently, #867) are holds even if the runs show no effect: #30 cannot close until each is closed
+  upstream or you waive it by number. A slow index after a warm restart (#765) becomes a hold only if reproduced.
 - The report and its raw evidence go under the port's migration folder, with hashes, as the earlier one did.
 
 ## Why
