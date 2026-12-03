@@ -1,7 +1,6 @@
 ## 1. Approval
 
-- [ ] 1.1 Owner or judge approves `proposal.md` and `design.md` together.
-  Hold: OPEN-Q proposal awaits owner approval
+- [x] 1.1 Owner or judge approves `proposal.md` and `design.md` together.
 
 ## 2. Guard first
 

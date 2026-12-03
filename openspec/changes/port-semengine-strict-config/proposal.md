@@ -1,6 +1,7 @@
 # Proposal: Configuration for SemEngine's Strict Decoders
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:c5bfb21babbd
 
 ## Decisions you are making by approving
 
