@@ -6,8 +6,8 @@ PR #55 comment 7391387097). Run on 2026-12-03 by claude (opus, high).
 **Status: the workload qualifies with no regression, and #30 stays blocked on holds.** On every throughput and
 latency measure, SemEngine (B) is either equal to the frozen SemStreams build (A) or better in both pairs with
 separated ranges. Every hard floor passes, and the carried WebSocket disconnect is gone. #30 cannot close yet:
-SemEngine #836 and #867 are open holds that each need closure or the owner's waiver by number, and hold 2's
-closure criterion needs a ruling (see *Holds*).
+SemEngine #836, #867 and #871 (hold 2, readiness under load) are open holds that each need closure or the owner's
+waiver by number (see *Holds*).
 
 ## Exact inputs
 
@@ -112,8 +112,10 @@ These are three interleaved runs per arm with no readiness admission: the dial i
 The frozen-pin failure (shared-pin design D8) did not reproduce on either arm on this broker. In every sample the
 readiness gauges read 0 (`building`), with ingest lag rising to 108–113k (B) and 167–169k (A). The same gauges also
 read 0 throughout every 1Hz churn run on both arms, and after the demo's broker restart at 1Hz. The gauge reports 0
-under any continuous load, so D6's "reach full readiness" cannot be met under load by either substrate. See
-*Holds*.
+under any continuous load, so D6's "reach full readiness" cannot be met under load by either substrate. The judge
+kept hold 2 open with full readiness unproved (PR #55 comment 7392393605). The reproduction is filed as
+[SemEngine #871](https://github.com/C360Studio/semengine/issues/871). In the 1Hz churn runs, graph-ingest `lag`
+climbs about 4.7/s while the ENTITY consumer has 0 outstanding.
 
 ## Restart cases (D6, D7 host/operations)
 
@@ -165,7 +167,7 @@ writes resumed. I did not read the browser console. The task exited 143 because 
 | Hold | Measured at B | Disposition |
 | --- | --- | --- |
 | 1. Delayed-snapshot resurrection | `TestReclaimedBoidRejectsDelayedPreCullSnapshot` and `TestReusedBoidIDWaitsForItsPredecessorsDelete` pass in the uncached race integration suite. Churn and demo show 0 reclaim failures and 0 fence errors. | Closed under D6. The workload barely exercises it: B's churn windows saw 0 culls (A: 0 and 2) and the demo saw 2. |
-| 2. Cold start at 30Hz | 3/3 cold starts started, healthy, bootstrapped and committing writes, with no no-responder or circuit log. Readiness gauge was 0 throughout (above). | **Ruling needed:** the D6 readiness clause cannot be met under load on either pin. Question on PR #55. |
+| 2. Cold start at 30Hz | 3/3 cold starts started, healthy, bootstrapped and committing writes, with no no-responder or circuit log. Readiness gauges were 0 (`building`) in all 11 scrapes of each, and in every scrape of all four 1Hz churn runs, on both pins. | **Open**: full readiness unproved (judge, PR #55 comment 7392393605). Filed as [SemEngine #871](https://github.com/C360Studio/semengine/issues/871). Owed by the owner: closure, or a waiver naming #871 |
 | SemEngine #836 (RULE_STATE growth) | RULE_STATE records per churn run: B 978 → 1,911 and 998 → 2,426 (A 826 → 1,365 and 1,022 → 2,716) | **Open**: owed by the owner, closure or a waiver naming #836 |
 | SemEngine #867 (missing applied-sequence record held silently) | `reclaims_pending` max 0 and final 0 in both B churn runs; no applied-sequence warning (only a benign orphaned-port finding and the handler registration line). These observations cannot tell a missing record from ordinary waiting. | **Open**: owed by the owner, closure or a waiver naming #867 |
 | SemEngine #765 (index plateau after warm restart) | progress shown at 30 boids over 35s | not observed; not a hold |

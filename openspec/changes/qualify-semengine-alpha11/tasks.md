@@ -44,7 +44,8 @@
   Done: eight valid runs, none excluded; polled every 30s, none wedged (`performance/comparison.json`).
 - [x] 4.3 Three cold starts per arm at graph 30Hz, interleaved (PR #12's startup item, SemStreams #1447).
   Done: 6/6 started healthy and committing, no no-responder/circuit log; readiness gauges 0 under load on both
-  arms, so D6's readiness clause awaits a ruling (PR #55).
+  arms; the judge kept the qualification blocker open, full readiness unproved (PR #55 comment 7392393605); reproduction
+  filed as C360Studio/semengine#871.
 - [x] 4.4 Restart cases per arm (`operations.py`): process restart re-adopting managed boids; broker restart with
   retained storage; index progress after it.
   Done: all probes pass on both arms.
