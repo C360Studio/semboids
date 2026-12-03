@@ -1,6 +1,7 @@
 # Proposal: Register Payloads per Package
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:06b1624150bf
 
 ## Decisions you are making by approving
 
