@@ -1,13 +1,13 @@
 package componentregistry
 
 import (
+	"encoding/json"
 	"os"
 	"testing"
 
 	"github.com/c360studio/semengine/component"
 	"github.com/c360studio/semengine/composition"
 	"github.com/c360studio/semengine/config"
-	"github.com/c360studio/semengine/processor/rule"
 )
 
 // TestShippedFlowConfigPassesTheStrictDecoders judges the shipped flow file
@@ -15,10 +15,11 @@ import (
 // component's factory declarer (its strict decode) and then the composition
 // analysis, so a removed or unknown key, a graph mutation port naming another
 // interface, or a required port nothing feeds fails here before anyone boots
-// the binary. Disabled components are declared too, on a registry that also
-// knows the rule processor, so the block #29 re-enables stays valid meanwhile.
+// the binary. The rule processor is enabled and the sim's steering input is
+// required again, so a flow that loses the publisher of boids.steering fails
+// the orphaned-port check (port-zone-steering-rules D4).
 //
-// spec: zone-steering / Zone steering is suspended until the rule processor returns
+// spec: zone-steering / Rules translate transitions into steering modifiers
 // spec: flock-egress / At-most-once browser broadcast
 func TestShippedFlowConfigPassesTheStrictDecoders(t *testing.T) {
 	data, err := os.ReadFile("../configs/flock.json")
@@ -42,20 +43,9 @@ func TestShippedFlowConfigPassesTheStrictDecoders(t *testing.T) {
 		t.Errorf("boot would refuse: %s on %s/%s: %s", f.Type, f.Component, f.Port, f.Message)
 	}
 
-	withRules := component.NewRegistry()
-	if err := RegisterAll(withRules); err != nil {
-		t.Fatal(err)
-	}
-	if err := rule.Register(withRules); err != nil {
-		t.Fatal(err)
-	}
 	for name, c := range cfg.Components {
-		if c.Enabled {
-			continue
-		}
-		c.Enabled = true // declare it as #29 will run it
-		if _, err := withRules.Declare(name, c); err != nil {
-			t.Errorf("disabled component %q refused: %v", name, err)
+		if !c.Enabled {
+			t.Errorf("component %q is shipped disabled", name)
 		}
 	}
 
@@ -63,9 +53,28 @@ func TestShippedFlowConfigPassesTheStrictDecoders(t *testing.T) {
 	if _, ok := cfg.Components["graph-clustering"]; ok {
 		t.Error("graph-clustering is still composed")
 	}
-	// D1: the rule processor stays in the file, switched off, until #29 registers it.
-	rp, ok := cfg.Components["rule-processor"]
-	if !ok || rp.Enabled {
-		t.Errorf("rule-processor present=%v enabled=%v, want present and disabled", ok, rp.Enabled)
+	// #29: the rule processor runs and the sim requires its steering input.
+	if rp, ok := cfg.Components["rule-processor"]; !ok || !rp.Enabled {
+		t.Errorf("rule-processor present=%v enabled=%v, want present and enabled", ok, rp.Enabled)
+	}
+	var simCfg struct {
+		Ports struct {
+			Inputs []struct {
+				Name     string `json:"name"`
+				Required bool   `json:"required"`
+			} `json:"inputs"`
+		} `json:"ports"`
+	}
+	if err := json.Unmarshal(cfg.Components["sim"].Config, &simCfg); err != nil {
+		t.Fatalf("decode sim config: %v", err)
+	}
+	steering := false
+	for _, in := range simCfg.Ports.Inputs {
+		if in.Name == "steering" {
+			steering = in.Required
+		}
+	}
+	if !steering {
+		t.Error("sim steering input is not required")
 	}
 }

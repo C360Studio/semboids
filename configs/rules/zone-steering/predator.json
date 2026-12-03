@@ -14,6 +14,20 @@
       {
         "type": "publish",
         "subject": "boids.steering",
+        "max_iterations": 0,
+        "properties": {
+          "boid_id": "$message.boid_id",
+          "zone_id": "$message.zone_id",
+          "kind": "flee",
+          "ttl_ticks": 60
+        }
+      }
+    ],
+    "while_true": [
+      {
+        "type": "publish",
+        "subject": "boids.steering",
+        "max_iterations": 0,
         "properties": {
           "boid_id": "$message.boid_id",
           "zone_id": "$message.zone_id",
@@ -38,6 +52,19 @@
       {
         "type": "publish",
         "subject": "boids.steering",
+        "max_iterations": 0,
+        "properties": {
+          "boid_id": "$message.boid_id",
+          "zone_id": "$message.zone_id",
+          "kind": "cancel"
+        }
+      }
+    ],
+    "while_true": [
+      {
+        "type": "publish",
+        "subject": "boids.steering",
+        "max_iterations": 0,
         "properties": {
           "boid_id": "$message.boid_id",
           "zone_id": "$message.zone_id",
