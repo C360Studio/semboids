@@ -17,8 +17,8 @@ import (
 // spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestGraphViewsCancellationJoinsPendingOpens(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	entered := make(chan struct{}, 2)
-	exited := make(chan struct{}, 2)
+	entered := make(chan struct{}, 1)
+	exited := make(chan struct{}, 1)
 	views := startGraphViews(ctx, func(ctx context.Context, _ string) (graphview.WatcherSource, error) {
 		entered <- struct{}{}
 		<-ctx.Done()
@@ -26,19 +26,18 @@ func TestGraphViewsCancellationJoinsPendingOpens(t *testing.T) {
 		return nil, ctx.Err()
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)), newViewMetrics(nil))
 	<-entered
-	<-entered
 	cancel()
 	if err := views.stop(testStopContext(t)); err != nil {
 		t.Fatal(err)
 	}
-	if len(exited) != 2 {
-		t.Fatalf("joined %d bucket opens, want 2", len(exited))
+	if len(exited) != 1 {
+		t.Fatalf("joined %d bucket opens, want 1", len(exited))
 	}
 }
 
 // spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestGraphViewsStopDeadlineDoesNotClaimJoin(t *testing.T) {
-	entered := make(chan struct{}, 2)
+	entered := make(chan struct{}, 1)
 	release := make(chan struct{})
 	defer close(release)
 	views := startGraphViews(context.Background(), func(context.Context, string) (graphview.WatcherSource, error) {
@@ -46,7 +45,6 @@ func TestGraphViewsStopDeadlineDoesNotClaimJoin(t *testing.T) {
 		<-release
 		return nil, errors.New("released")
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)), newViewMetrics(nil))
-	<-entered
 	<-entered
 	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
 	defer cancel()
@@ -62,7 +60,7 @@ func TestGraphViewsStopDeadlineDoesNotClaimJoin(t *testing.T) {
 
 // spec: migration-qualification / Operational lifecycle has explicit evidence
 func TestGraphViewsNilStopDoesNotCancel(t *testing.T) {
-	entered := make(chan struct{}, 2)
+	entered := make(chan struct{}, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	views := startGraphViews(ctx, func(ctx context.Context, _ string) (graphview.WatcherSource, error) {
@@ -70,7 +68,6 @@ func TestGraphViewsNilStopDoesNotCancel(t *testing.T) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)), newViewMetrics(nil))
-	<-entered
 	<-entered
 	if err := views.stop(nil); err == nil {
 		t.Fatal("nil Stop context accepted")
@@ -156,14 +153,13 @@ func TestServiceStopCancelsBaseEvenWhenViewsCannotJoin(t *testing.T) {
 		t.Fatal(err)
 	}
 	release := make(chan struct{})
-	entered := make(chan struct{}, 2)
+	entered := make(chan struct{}, 1)
 	s.views = startGraphViews(lifetime, func(context.Context, string) (graphview.WatcherSource, error) {
 		entered <- struct{}{}
 		<-release
 		return nil, errors.New("released")
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)), newViewMetrics(nil))
 	defer close(release)
-	<-entered
 	<-entered
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

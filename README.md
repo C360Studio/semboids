@@ -11,7 +11,7 @@ in-process at 30Hz; the substrate does what it's good at — **rule-driven zone
 steering** (boids flee predator zones, pool at food, drift in wind — each a
 SemStreams JSON rule you can toggle live from the UI), zones as graph
 entities, live graph snapshots at a tunable cadence feeding a sigma.js pane
-where LPA communities color the flocks, and websocket egress to the
+where flocks grouped from the applied neighbor links color the nodes, and websocket egress to the
 split-screen UI. Boids are also born and reclaimed **through the graph** — a
 predator-cull rule decides existence and a spawn/churn dial is a second load
 axis.
@@ -63,7 +63,7 @@ Architecture fixed in
 [ADR-001](docs/adr/001-hybrid-physics-substrate-split.md); work proceeds
 through [OpenSpec](openspec/README.md) changes.
 
-Complete: the split screen — Canvas 2D flock on the left, the substrate's own graph on the right (sigma.js at real positions, LPA communities coloring flocks, a runtime load dial). semstreams beta.137 fixed [#466](https://github.com/C360Studio/semstreams/issues/466) (predicate-level Graphable merge), verified live.
+Complete: the split screen — Canvas 2D flock on the left, the substrate's own graph on the right (sigma.js at real positions, flocks colored from applied neighbor links — LPA communities until the SemEngine port, #27 — a runtime load dial). semstreams beta.137 fixed [#466](https://github.com/C360Studio/semstreams/issues/466) (predicate-level Graphable merge), verified live.
 
 Complete (`load-dial`): the dial now outruns the thing it measures. The
 snapshot publisher batches a whole snapshot as one async publish

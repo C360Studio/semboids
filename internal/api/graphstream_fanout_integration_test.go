@@ -21,9 +21,9 @@ import (
 )
 
 // These tests cover the flock-communities requirements added by
-// adopt-graphview-read-side: shared fan-out, slow-client isolation, fail-closed
-// watcher loss, and community data remaining optional. One test per spec
-// scenario, so the delta spec and this file are the same list.
+// adopt-graphview-read-side: shared fan-out, slow-client isolation and
+// fail-closed watcher loss. One test per spec scenario, so the delta spec and
+// this file are the same list.
 
 // seedBoidKey is the boid every fixture starts with.
 const seedBoidKey = "c360.semboids.sim.flock.boid.99"
@@ -297,46 +297,4 @@ func TestWatcherLossEndsStreamFailClosed(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("stream did not end after watcher loss — a stale projection is being served as though current")
 	}
-}
-
-// TestCommunityDataRemainsOptional covers both community scenarios: a stream
-// that starts before clustering has ever run stays healthy, and assignments
-// begin flowing on that SAME connection once the bucket appears.
-// spec: flock-communities / Community data remains optional
-func TestCommunityDataRemainsOptional(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-	f := newStreamFixture(t, ctx) // COMMUNITY_INDEX deliberately not created
-
-	key := "c360.semboids.sim.flock.boid.2"
-	if _, err := f.es.Put(ctx, key, boidEntityJSON(key, 5)); err != nil {
-		t.Fatalf("put: %v", err)
-	}
-
-	c := f.connect(ctx, t)
-
-	// Entities flow with no communities, connection healthy.
-	waitBatch(t, c.batches, 15*time.Second, func(b graphBatch) bool {
-		for _, e := range b.Entities {
-			if e.ID == key {
-				return true
-			}
-		}
-		return false
-	})
-
-	// Clustering finally runs: create the bucket and write a level-0 community.
-	ci, err := f.nc.CreateKeyValueBucket(ctx, jetstream.KeyValueConfig{Bucket: "COMMUNITY_INDEX"})
-	if err != nil {
-		t.Fatalf("create COMMUNITY_INDEX: %v", err)
-	}
-	members, _ := json.Marshal(map[string]any{"level": 0, "members": []string{key}})
-	if _, err := ci.Put(ctx, "0.alpha", members); err != nil {
-		t.Fatalf("put community: %v", err)
-	}
-
-	// The SAME connection must begin carrying assignments — no reconnect.
-	waitBatch(t, c.batches, 60*time.Second, func(b graphBatch) bool {
-		return b.Communities[key] == "0.alpha"
-	})
 }

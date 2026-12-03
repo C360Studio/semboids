@@ -47,6 +47,7 @@ export class GraphStream {
   status = $state<GraphStreamStatus>("idle");
   nodes = new SvelteMap<string, GraphNode>();
   communities = $state<Record<string, string>>({});
+  palette = new FlockPalette();
   batches = $state(0);
 
   private url: string;
@@ -122,6 +123,8 @@ export class GraphStream {
       this.nodes.delete(id);
     }
     if (batch.communities !== undefined) {
+      // Slots first, so the effect that reads `communities` sees them.
+      this.palette.update(batch.communities);
       this.communities = batch.communities;
     }
     this.batches += 1;
@@ -138,25 +141,63 @@ export function getGraphStream(): GraphStream {
   return singleton;
 }
 
-/**
- * communityColor maps a community id to a stable categorical color.
- * Unassigned entities get the neutral color.
- */
-// Community colours are categorical — they identify a flock, they do not carry
+// Flock colours are categorical — they identify a flock, they do not carry
 // meaning. They therefore deliberately EXCLUDE the three zone-kind colours the
 // canvas pane uses semantically (predator #fa4d56, food #42be65, wind #f1c21b):
-// a community rendered in predator-red invites the reader to think the substrate
-// is saying something about predators, when the hue is just a hash bucket.
+// a flock rendered in predator-red invites the reader to think the substrate
+// is saying something about predators, when the hue is just a slot.
 // Keeping this palette in cool hues makes "left pane colour = what rule is
 // acting on this boid" and "right pane colour = which flock it belongs to"
 // visually separable at a glance.
 const PALETTE = ["#a56eff", "#08bdba", "#ff7eb6", "#4589ff", "#d12771", "#33b1ff", "#8a3ffc", "#007d79"];
+const NEUTRAL = "#6f6f6f";
 
+/**
+ * communityColor hashes a flock id onto the palette: the overflow colour once
+ * every palette slot is taken. Unassigned entities get the neutral colour.
+ */
 export function communityColor(communityID: string | undefined): string {
-  if (!communityID) return "#6f6f6f"; // neutral until assigned
+  if (!communityID) return NEUTRAL; // neutral until assigned
   let hash = 0;
   for (let i = 0; i < communityID.length; i++) {
     hash = (hash * 31 + communityID.charCodeAt(i)) | 0;
   }
   return PALETTE[Math.abs(hash) % PALETTE.length];
+}
+
+/**
+ * FlockPalette gives each live flock its own palette slot and keeps it for as
+ * long as the flock's id persists, so two flocks never share a colour while
+ * there are no more of them than slots, and a merged flock keeps the colour of
+ * the id that survives. Released slots go to new ids; past the last slot, a
+ * flock takes its hash colour.
+ */
+export class FlockPalette {
+  // Plain Map: slot bookkeeping, read only through color(); the reactive
+  // trigger is GraphStream.communities, assigned after update().
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  private slots = new Map<string, number>();
+
+  update(assignments: Record<string, string>): void {
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const live = new Set(Object.values(assignments));
+    for (const id of this.slots.keys()) {
+      if (!live.has(id)) this.slots.delete(id);
+    }
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity
+    const used = new Set(this.slots.values());
+    for (const id of [...live].sort()) {
+      if (this.slots.has(id)) continue;
+      const free = PALETTE.findIndex((_, slot) => !used.has(slot));
+      if (free === -1) continue; // overflow: hash colour
+      this.slots.set(id, free);
+      used.add(free);
+    }
+  }
+
+  color(communityID: string | undefined): string {
+    if (!communityID) return NEUTRAL;
+    const slot = this.slots.get(communityID);
+    return slot === undefined ? communityColor(communityID) : PALETTE[slot];
+  }
 }

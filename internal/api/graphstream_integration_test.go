@@ -20,7 +20,7 @@ import (
 )
 
 // TestGraphStreamOverKV drives the SSE endpoint against real KV buckets:
-// initial sync, live updates, and community assignments arriving late.
+// initial sync and live updates.
 // spec: flock-communities / Communities stream to the browser
 func TestGraphStreamOverKV(t *testing.T) {
 	nc := natstest.New(t)
@@ -133,10 +133,6 @@ func TestGraphStreamOverKV(t *testing.T) {
 		}
 		return false
 	})
-
-	// Late-created COMMUNITY_INDEX: assignments flow once it exists…
-	// (the handler warns and streams without communities when the bucket is
-	// absent at connect — this asserts the graceful half: entities flowed.)
 }
 
 // waitEntityView blocks until the service's supervisor has attached the shared

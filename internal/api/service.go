@@ -98,10 +98,9 @@ func NewWithControls(_ json.RawMessage, deps *service.Dependencies, controls *Co
 
 // Start brings the service up and launches the shared graph views.
 //
-// View construction is supervised, not required: neither bucket is guaranteed
-// to exist at this point (graph-ingest creates ENTITY_STATES shortly after
-// start, and COMMUNITY_INDEX may never appear if clustering is starved), so a
-// missing bucket must not fail startup. The stream endpoint answers 503 until
+// View construction is supervised, not required: ENTITY_STATES is not
+// guaranteed to exist at this point (graph-ingest creates it shortly after
+// start), so a missing bucket must not fail startup. The stream endpoint answers 503 until
 // the entity view attaches, matching the pre-change behavior.
 func (s *Service) Start(ctx context.Context) error {
 	if err := s.BaseService.Start(ctx); err != nil {

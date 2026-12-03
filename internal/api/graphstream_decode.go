@@ -1,9 +1,6 @@
 package api
 
 import (
-	"encoding/json"
-	"strings"
-
 	"github.com/c360studio/semengine/graph"
 	"github.com/c360studio/semengine/pkg/graphview"
 )
@@ -56,32 +53,4 @@ func decodeBoidEntity(key string, value []byte, _ graphview.EntryMeta) (graphEnt
 		}
 	}
 	return e, true, nil
-}
-
-// decodeCommunity is the graphview decode seam for COMMUNITY_INDEX, yielding a
-// community's level-0 member list.
-//
-// Only level-0 entries are kept; the hierarchy's upper levels legitimately
-// contain everything and would flatten the pane to one color. Both the key
-// prefix check and the decoded Level field are enforced — the prefix alone is a
-// convention, the field is authoritative.
-//
-// COMMUNITY_INDEX is not ENTITY_STATES, so the graph entity-state contract does
-// not apply here and a plain unmarshal is correct. A malformed value still
-// returns an error so it surfaces as poison rather than a silent skip.
-func decodeCommunity(key string, value []byte, _ graphview.EntryMeta) ([]string, bool, error) {
-	if !strings.HasPrefix(key, "0.") {
-		return nil, false, nil
-	}
-	var c struct {
-		Level   int      `json:"level"`
-		Members []string `json:"members"`
-	}
-	if err := json.Unmarshal(value, &c); err != nil {
-		return nil, false, err
-	}
-	if c.Level != 0 {
-		return nil, false, nil
-	}
-	return c.Members, true, nil
 }

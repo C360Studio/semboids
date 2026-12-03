@@ -588,7 +588,7 @@ func classify(s windowSummary) string {
 	case s.RejectionsDlt > 0 && s.EntitiesPerS-s.IngestedPerS > 1:
 		return "rejection-loss (check mutation_rejections_total)"
 	case s.PendingTrend < pendingGrow && s.E2EP99Seconds > 0.25:
-		return "downstream-lag (index/clustering — check kv_operations_total{kv_bucket} + amp)"
+		return "downstream-lag (index — check kv_operations_total{kv_bucket} + amp)"
 	default:
 		return "healthy (dial within capacity)"
 	}

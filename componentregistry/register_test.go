@@ -66,7 +66,7 @@ func TestRegisterWithControlsRegistersTheFlowWithoutTheRuleProcessor(t *testing.
 		got = append(got, name)
 	}
 	sort.Strings(got)
-	want := []string{"graph-clustering", "graph-index", "graph-ingest", "sim", "websocket"}
+	want := []string{"graph-index", "graph-ingest", "sim", "websocket"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("registered factories = %v, want %v", got, want)
 	}
