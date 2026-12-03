@@ -8,7 +8,7 @@ name: Merge check
 # review only (ateam's Gate files workflow is a non-goal, #372).
 on:
   pull_request:
-    branches: [main]
+    branches: [main, semengine-port]
     types: [opened, synchronize, reopened, ready_for_review, edited]
 
 # One run per pull request at a time, queued, never cancelled: a cancelled Merge check would sit beside the passing one
