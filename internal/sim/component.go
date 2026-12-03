@@ -131,10 +131,16 @@ type Component struct {
 	// spawn/despawn deltas off the tick loop; churnHzBits is the runtime churn
 	// dial. spawner/reclaimer/buckets are nil when NATS/lifecycle is absent
 	// (unit tests) — the population still stages, but no Create/watch runs.
-	population     *populationState
-	spawner        boidSpawner
-	reclaimer      entityReclaimer
-	buckets        bucketWaiter
+	population *populationState
+	spawner    boidSpawner
+	reclaimer  entityReclaimer
+	buckets    bucketWaiter
+	// Cull fence (add-cull-fence): the publisher's exclusion barrier, the
+	// marker publish and graph-ingest's appliedSequence read gate each delete.
+	fencer         boidFencer
+	markers        markerPublisher
+	applied        appliedRequester
+	reclaims       *reclaimQueue
 	churnHzBits    atomic.Uint64
 	metrics        *lifecycleMetrics
 	cullGraceTicks int
@@ -264,6 +270,7 @@ func newComponent(rawConfig json.RawMessage, deps component.Dependencies) (*Comp
 		drainConcurrency = defaultDrainConcurrency // unset → match ingest_lanes
 	}
 	c.drainPool = newDrainPool(drainConcurrency) // clamps <1 → 1 (serial)
+	c.reclaims = newReclaimQueue()
 
 	if deps.NATSClient != nil {
 		// One immutable mutation client serves both typed write paths: the
@@ -284,6 +291,9 @@ func newComponent(rawConfig json.RawMessage, deps component.Dependencies) (*Comp
 			deps.NATSClient, mutations, org, platform,
 			deps.MetricsRegistry, logger)
 		c.snapshots = c.publisher
+		c.fencer = c.publisher
+		c.markers = deps.NATSClient
+		c.applied = deps.NATSClient
 		c.probe = boidgraph.NewLatencyProbe(
 			deps.NATSClient, deps.MetricsRegistry, config.GraphProbeSampleN, logger)
 	}
@@ -537,6 +547,7 @@ func (c *Component) Start(ctx context.Context) error {
 		c.population.stageCreate(initial)
 		c.workers.Go(func() { c.runSpawnCreator(ctx) })
 		c.workers.Go(func() { c.runCullWatcher(ctx) })
+		c.workers.Go(func() { c.runReclaimWaiter(ctx) })
 		c.workers.Go(func() { c.runChurn(ctx) })
 	}
 	c.workers.Go(func() { c.run(ctx) })

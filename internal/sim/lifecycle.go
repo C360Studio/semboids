@@ -32,9 +32,12 @@ const (
 	// lifecycle_drain_concurrency is unset — matches graph-ingest's ingest_lanes
 	// default (beta.142 ADR-072) so the drain uses every lane the substrate has.
 	defaultDrainConcurrency = 8
-	// reclaimRetries bounds the fenced-delete loop. Conflicts come from the
-	// culled boid's own in-flight snapshot writes; the boid left physics at
-	// observation, so its writes stop and the retry converges (design D3).
+	// reclaimRetries bounds the fenced-delete loop. The delete runs only after
+	// the cull fence released the boid (add-cull-fence D2): the publisher
+	// stopped carrying it and graph-ingest applied its marker, so every
+	// snapshot written ahead of the marker has landed and a conflict means
+	// another writer (lifecycle, neighbor reconcile) raced the read, which a
+	// re-read resolves.
 	reclaimRetries = 5
 	// createRetries bounds Manager.Create attempts. Create now round-trips
 	// through the graph mutation responder, which can lag the sim at process
@@ -112,7 +115,8 @@ func boidIDFromKey(key string) (uint32, bool) {
 }
 
 // runCullWatcher watches ENTITY_STATES for boids reaching phase=culled, stages
-// their physics removal, and deletes the entity to reclaim it (D3/D6). It uses
+// their physics removal, and fences the entity for reclaim (D3/D6;
+// add-cull-fence: the delete waits in runReclaimWaiter). It uses
 // a raw KV watch, not Manager.Watch, which ignores the delete op we then
 // issue. Runs independently of any UI client.
 func (c *Component) runCullWatcher(ctx context.Context) {
@@ -159,7 +163,7 @@ func (c *Component) runCullWatcher(ctx context.Context) {
 			c.population.stageRemoval(id)
 			c.metrics.observeCull()
 			key := entry.Key()
-			c.drainPool.submit(ctx, func() { c.deleteEntity(ctx, key) })
+			c.drainPool.submit(ctx, func() { c.fenceReclaim(ctx, id, key) })
 		}
 	}
 }
@@ -340,6 +344,8 @@ type lifecycleMetrics struct {
 	spawnDur      prometheus.Observer
 	reclaimFailed prometheus.Counter
 	refused       prometheus.Counter
+	pending       prometheus.Gauge
+	fenceErrors   prometheus.Counter
 }
 
 func newLifecycleMetrics(reg *metric.MetricsRegistry) *lifecycleMetrics {
@@ -359,7 +365,11 @@ func newLifecycleMetrics(reg *metric.MetricsRegistry) *lifecycleMetrics {
 	reclaimFailed = registered(reg, svc, "lifecycle_reclaim_failures_total", reclaimFailed)
 	refused := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "spawns_refused_total", Help: "Boids a spawn wave asked for that the max_boids ceiling refused."})
 	refused = registered(reg, svc, "lifecycle_spawns_refused_total", refused)
-	return &lifecycleMetrics{spawns: spawns, culls: culls, active: active, spawnDur: dur, reclaimFailed: reclaimFailed, refused: refused}
+	pending := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: ns, Subsystem: sub, Name: "reclaims_pending", Help: "Culled boids fenced and waiting for graph-ingest to apply their fence marker before the delete (held on read or publish errors)."})
+	pending = registered(reg, svc, "lifecycle_reclaims_pending", pending)
+	fenceErrors := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "reclaim_fence_errors_total", Help: "Cull fence failures that hold a reclaim: a fence marker publish or an applied-sequence read that failed."})
+	fenceErrors = registered(reg, svc, "lifecycle_reclaim_fence_errors_total", fenceErrors)
+	return &lifecycleMetrics{spawns: spawns, culls: culls, active: active, spawnDur: dur, reclaimFailed: reclaimFailed, refused: refused, pending: pending, fenceErrors: fenceErrors}
 }
 
 func (m *lifecycleMetrics) observeSpawn(d time.Duration) {
@@ -384,6 +394,20 @@ func (m *lifecycleMetrics) observeRefused(n int) {
 		return
 	}
 	m.refused.Add(float64(n))
+}
+
+func (m *lifecycleMetrics) setReclaimsPending(n int) {
+	if m == nil {
+		return
+	}
+	m.pending.Set(float64(n))
+}
+
+func (m *lifecycleMetrics) observeFenceError() {
+	if m == nil {
+		return
+	}
+	m.fenceErrors.Inc()
 }
 
 func (m *lifecycleMetrics) observeReclaimFailure() {

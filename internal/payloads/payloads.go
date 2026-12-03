@@ -18,7 +18,7 @@ func Register(reg *payloadregistry.Registry) error {
 		message.RegisterPayloads,   // core.json.v1: rule inputs and generic payloads
 		lifecycle.RegisterPayloads, // lifecycle.harness.v1: boids are lifecycle participants
 		zone.RegisterPayloads,      // boids.zone.v1
-		boidgraph.RegisterPayloads, // boids.boid.v1
+		boidgraph.RegisterPayloads, // boids.boid.v1, boids.fence.v1
 	} {
 		if err := register(reg); err != nil {
 			return err
