@@ -33,6 +33,16 @@
 - [ ] 2.6 Once the review record approves, comment on #30 that neighbor replacement and empty clearing are proved,
   naming the tests and the reviewed commit.
 
+## 4. Review round 1 (REQUEST CHANGES at 2fe622e, codex gpt-6.2-astra high)
+
+- [x] 4.1 A failed authoritative read passed the empty-set assertion
+  (`neighbor_source_integration_test.go:36-39`, `:97`). `neighbors` now returns its read error; the stream-arrival
+  poll retries failed reads within its deadline; each immediate post-reconcile read must succeed before its set is
+  compared. Check (`go test -overlay`, test file sha256 unchanged): the reviewer's overlay (first empty reconcile
+  under `semboids-other`, its read redirected to absent boid 999) reports `detection`
+  (`read after reconcile to empty: ... not found`); the same overlay on the 2fe622e test passes (the false pass);
+  the unmodified test passes.
+
 ## 3. Close
 
 - [ ] 3.1 Archive this change in a document-only commit after the approving review record.
