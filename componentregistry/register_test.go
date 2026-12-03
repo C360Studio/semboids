@@ -2,6 +2,7 @@ package componentregistry
 
 import (
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/c360studio/semboids/internal/api"
 	"github.com/c360studio/semengine/component"
 	"github.com/c360studio/semengine/natsclient"
+	"github.com/c360studio/semengine/pkg/lifecycle"
 	"github.com/c360studio/semengine/service"
 	"github.com/c360studio/semengine/types"
 )
@@ -55,19 +57,31 @@ func TestFactoryBindsControlsAfterServiceConstruction(t *testing.T) {
 	}
 }
 
+// TestRegisterWithControlsRegistersTheFlow: the registry the host builds holds
+// every component the shipped flow names, the rule processor included, with
+// and without a lifecycle manager.
+//
 // spec: migration-qualification / The host owns substrate work it starts on SemEngine
-func TestRegisterWithControlsRegistersTheFlowWithoutTheRuleProcessor(t *testing.T) {
-	registry := component.NewRegistry()
-	if err := RegisterWithControls(registry, nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for name := range registry.ListFactories() {
-		got = append(got, name)
-	}
-	sort.Strings(got)
-	want := []string{"graph-index", "graph-ingest", "sim", "websocket"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("registered factories = %v, want %v", got, want)
+// spec: zone-steering / Rules translate transitions into steering modifiers
+func TestRegisterWithControlsRegistersTheFlow(t *testing.T) {
+	want := []string{"graph-index", "graph-ingest", "rule-processor", "sim", "websocket"}
+	for name, manager := range map[string]*lifecycle.Manager{
+		"no manager":   nil,
+		"with manager": lifecycle.NewManager(nil, slog.Default()),
+	} {
+		t.Run(name, func(t *testing.T) {
+			registry := component.NewRegistry()
+			if err := RegisterWithControls(registry, nil, manager); err != nil {
+				t.Fatal(err)
+			}
+			var got []string
+			for name := range registry.ListFactories() {
+				got = append(got, name)
+			}
+			sort.Strings(got)
+			if !slices.Equal(got, want) {
+				t.Fatalf("registered factories = %v, want %v", got, want)
+			}
+		})
 	}
 }

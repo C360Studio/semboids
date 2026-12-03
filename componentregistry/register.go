@@ -12,6 +12,7 @@ import (
 	"github.com/c360studio/semengine/pkg/lifecycle"
 	graphindex "github.com/c360studio/semengine/processor/graph-index"
 	graphingest "github.com/c360studio/semengine/processor/graph-ingest"
+	"github.com/c360studio/semengine/processor/rule"
 
 	"github.com/c360studio/semboids/internal/api"
 	"github.com/c360studio/semboids/internal/sim"
@@ -23,18 +24,18 @@ func RegisterAll(registry *component.Registry) error {
 	return RegisterWithControls(registry, nil, nil)
 }
 
-// RegisterWithControls registers each upstream component directly and the sim
-// with a factory that receives the host's lifecycle manager and, when controls
-// is non-nil, binds the sim's live controls at construction.
-//
-// The rule processor is left out, so zone steering is off and rule toggles answer
-// "not available" (design D4).
-// shortcut: no rule processor on the port branch, register it with rule.RegisterWith and the lifecycle manager in #29
+// RegisterWithControls registers each upstream component directly, the rule
+// processor with the host's lifecycle manager (the predator-cull rule's
+// lifecycle_transition needs it), and the sim with a factory that receives the
+// same manager and, when controls is non-nil, binds the sim's live controls at
+// construction. The rule control is bound by the host after composition
+// (port-zone-steering-rules D1).
 func RegisterWithControls(registry *component.Registry, controls *api.Controls, manager *lifecycle.Manager) error {
 	upstream := []func(*component.Registry) error{
 		wsoutput.Register,    // frames → browser
 		graphingest.Register, // zone + boid entities → ENTITY_STATES
 		graphindex.Register,  // relationship indexes
+		func(r *component.Registry) error { return registerRules(r, manager) }, // zone transitions → steering
 	}
 	for _, register := range upstream {
 		if err := register(registry); err != nil {
@@ -59,4 +60,15 @@ func RegisterWithControls(registry *component.Registry, controls *api.Controls, 
 		}
 	}
 	return sim.RegisterWithFactory(registry, factory)
+}
+
+// registerRules registers the rule processor with manager, or with no
+// lifecycle manager when manager is nil: RegisterWith refuses a nil pointer in
+// the interface, and a processor built without one refuses a pack holding a
+// lifecycle action, so only a host with a manager can run predator-cull.
+func registerRules(registry *component.Registry, manager *lifecycle.Manager) error {
+	if manager == nil {
+		return rule.Register(registry)
+	}
+	return rule.RegisterWith(registry, rule.Extensions{LifecycleManager: manager})
 }
