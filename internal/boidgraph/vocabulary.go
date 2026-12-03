@@ -24,7 +24,7 @@ func init() { RegisterVocabulary() }
 // call from an explicit composition root is harmless.
 func RegisterVocabulary() {
 	vocabulary.Register(BoidPhasePredicate,
-		vocabulary.WithDescription("Current lifecycle phase of a boid (active, culled, or expired)"),
+		vocabulary.WithDescription("Current lifecycle phase of a boid (active or culled)"),
 		vocabulary.WithDataType("string"))
 	vocabulary.Register(NeighborPredicate,
 		vocabulary.WithDescription("Directed neighbor edge between two boids at snapshot time"),

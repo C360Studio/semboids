@@ -167,7 +167,7 @@ func TestSnapshotsPreserveLifecycleFactsAndRetractDeletedNeighbors(t *testing.T)
 	if !reflect.DeepEqual(lifecycleFacts(facts), lifecycleFacts(activeBefore)) {
 		t.Fatalf("snapshot lost active lifecycle facts: %v", facts)
 	}
-	if err := g.manager.Transition(ctx, boidgraph.BoidWorkflowName, id0, boidgraph.PhaseExpired, lifecycle.TransitionSourceComponent, "migration fixture"); err != nil {
+	if err := g.manager.Transition(ctx, boidgraph.BoidWorkflowName, id0, boidgraph.PhaseCulled, lifecycle.TransitionSourceComponent, "migration fixture"); err != nil {
 		t.Fatal(err)
 	}
 	terminalBefore, _ := entityFacts(t, ctx, g, 0)

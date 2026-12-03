@@ -305,9 +305,9 @@ func (c *Component) createWithRetry(ctx context.Context, entityID string) error 
 	return err
 }
 
-// runChurn fires spawn waves at the runtime churn dial (spawns/sec), bounded by
-// churnCap so a load run doesn't grow the flock without limit — the delete side
-// of churn comes from predator culls.
+// runChurn fires spawn waves at the runtime churn dial (spawns/sec). The
+// population ceiling (max_boids) trims waves so a load run cannot grow the
+// flock without limit; the delete side of churn comes from predator culls.
 func (c *Component) runChurn(ctx context.Context) {
 	ticker := time.NewTicker(churnBase)
 	defer ticker.Stop()
@@ -339,6 +339,7 @@ type lifecycleMetrics struct {
 	active        prometheus.Gauge
 	spawnDur      prometheus.Observer
 	reclaimFailed prometheus.Counter
+	refused       prometheus.Counter
 }
 
 func newLifecycleMetrics(reg *metric.MetricsRegistry) *lifecycleMetrics {
@@ -356,7 +357,9 @@ func newLifecycleMetrics(reg *metric.MetricsRegistry) *lifecycleMetrics {
 	_ = reg.RegisterHistogram(svc, "lifecycle_spawn_create_duration_seconds", dur)
 	reclaimFailed := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "reclaim_failures_total", Help: "Culled-boid reclaims that gave up (retry exhaustion or ambiguous outcome); the entity lingers in ENTITY_STATES."})
 	_ = reg.RegisterCounter(svc, "lifecycle_reclaim_failures_total", reclaimFailed)
-	return &lifecycleMetrics{spawns: spawns, culls: culls, active: active, spawnDur: dur, reclaimFailed: reclaimFailed}
+	refused := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "spawns_refused_total", Help: "Boids a spawn wave asked for that the max_boids ceiling refused."})
+	_ = reg.RegisterCounter(svc, "lifecycle_spawns_refused_total", refused)
+	return &lifecycleMetrics{spawns: spawns, culls: culls, active: active, spawnDur: dur, reclaimFailed: reclaimFailed, refused: refused}
 }
 
 func (m *lifecycleMetrics) observeSpawn(d time.Duration) {
@@ -374,6 +377,13 @@ func (m *lifecycleMetrics) observeCull() {
 	}
 	m.culls.Inc()
 	m.active.Dec()
+}
+
+func (m *lifecycleMetrics) observeRefused(n int) {
+	if m == nil || n <= 0 {
+		return
+	}
+	m.refused.Add(float64(n))
 }
 
 func (m *lifecycleMetrics) observeReclaimFailure() {

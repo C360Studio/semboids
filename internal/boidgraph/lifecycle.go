@@ -21,18 +21,17 @@ const (
 	// org.platform.sim.flock.boid.instance (org/platform/instance wildcarded).
 	BoidEntityIDPattern = "*.*.sim.flock.boid.*"
 
-	// PhaseActive is a live boid; PhaseCulled/PhaseExpired are terminal.
-	PhaseActive  = "active"
-	PhaseCulled  = "culled"
-	PhaseExpired = "expired"
+	// PhaseActive is a live boid; PhaseCulled is terminal.
+	PhaseActive = "active"
+	PhaseCulled = "culled"
 )
 
-// boidTransitions is the boid phase graph: an active boid can be culled (by the
-// predator rule) or expire; both terminal.
+// boidTransitions is the boid phase graph: an active boid can be culled by the
+// predator rule, which is terminal. Boids have no age limit
+// (fix-sim-self-measurement D3).
 var boidTransitions = lifecycle.Transitions{
-	PhaseActive:  {PhaseCulled, PhaseExpired},
-	PhaseCulled:  {},
-	PhaseExpired: {},
+	PhaseActive: {PhaseCulled},
+	PhaseCulled: {},
 }
 
 // BoidLifecycle is the boid's lifecycle Participant — id + phase only, since a
@@ -70,7 +69,7 @@ func BoidWorkflow() lifecycle.Workflow {
 	return lifecycle.Workflow{
 		Name:            BoidWorkflowName,
 		EntityIDPattern: BoidEntityIDPattern,
-		Phases:          []string{PhaseActive, PhaseCulled, PhaseExpired},
+		Phases:          []string{PhaseActive, PhaseCulled},
 		Transitions:     boidTransitions,
 		PhasePredicate:  BoidPhasePredicate,
 		Schema:          reflect.TypeOf(BoidLifecycle{}),

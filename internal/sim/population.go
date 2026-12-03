@@ -16,19 +16,40 @@ type populationState struct {
 	// spawn-create goroutine drains and Creates at NATS pace — so a
 	// create-melt backs up here, never onto the tick loop.
 	pendingCreate []uint32
+
+	// Population ceiling (fix-sim-self-measurement D4). live is the engine
+	// population as of the last applied drain; inflight holds spawns drained
+	// but not yet reflected in live, so a wave staged between drain and
+	// applied cannot overshoot. maxBoids <= 0 means unbounded.
+	maxBoids int
+	live     int
+	inflight int
 }
 
-func newPopulationState() *populationState {
-	return &populationState{}
+func newPopulationState(maxBoids, live int) *populationState {
+	return &populationState{maxBoids: maxBoids, live: live}
 }
 
-// stageSpawn queues n boids to add on the next tick.
-func (p *populationState) stageSpawn(n int) {
+// stageSpawn queues up to n boids to add on the next tick, trimmed so live,
+// in-flight and staged boids never exceed the ceiling, and returns how many it
+// admitted.
+func (p *populationState) stageSpawn(n int) int {
 	if n <= 0 {
-		return
+		return 0
 	}
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.maxBoids > 0 {
+		n = max(0, min(n, p.maxBoids-p.live-p.inflight-p.spawns))
+	}
 	p.spawns += n
+	return n
+}
+
+// applied records the engine population after the tick loop applied a drain.
+func (p *populationState) applied(live int) {
+	p.mu.Lock()
+	p.live, p.inflight = live, 0
 	p.mu.Unlock()
 }
 
@@ -49,6 +70,7 @@ func (p *populationState) drain() (spawns int, removals []uint32) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	spawns, removals = p.spawns, p.removals
+	p.inflight += spawns
 	p.spawns, p.removals = 0, nil
 	return spawns, removals
 }

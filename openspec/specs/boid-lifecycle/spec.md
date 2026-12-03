@@ -5,14 +5,11 @@ TBD - created by archiving change add-lifecycle-population. Update Purpose after
 ## Requirements
 ### Requirement: Boids are lifecycle participants
 Each boid SHALL be a `pkg/lifecycle` participant under a single `flock.boid`
-workflow (phases `active → culled | expired`; `culled`/`expired` terminal),
-registered on one `lifecycle.Manager` in the host and reached by the rule
-processor and the sim through `Dependencies.LifecycleManager`. The
-participant's entity ID SHALL be the boid's existing 6-part graph ID, so the
-lifecycle phase triple lands in the same `ENTITY_STATES` entity as the boid's
-position/neighbor triples. The initial seed population AND each spawned boid
-SHALL be created in `active` (the seed flock too, else it has no phase triple
-and cannot be culled).
+workflow (phases `active → culled`; `culled` terminal), registered on one
+`lifecycle.Manager` in the host and reached by the rule processor and the sim
+through `Dependencies.LifecycleManager`. Its entity ID SHALL be the boid's
+6-part graph ID, so the phase triple lands in the boid's `ENTITY_STATES`
+entity. The seed population and each spawned boid SHALL be created `active`.
 
 #### Scenario: Spawned boid enters the graph as active
 - **GIVEN** the boid workflow registered on the host Manager
@@ -24,6 +21,11 @@ and cannot be culled).
 - **WHEN** the predator-cull rule fires `lifecycle_transition`
 - **THEN** the boid's `flock.lifecycle.phase` becomes `culled` (terminal) and
   the entity persists until the sim reclaims it
+
+#### Scenario: The workflow has no expired phase
+- **GIVEN** the boid workflow registered on the host Manager
+- **WHEN** its phases are listed
+- **THEN** they are exactly `active` and `culled`
 
 ### Requirement: The sim observes culls and reclaims entities
 Because lifecycle exposes no despawn primitive, the sim SHALL watch
@@ -57,3 +59,4 @@ via log and metric rather than silently reinterpreted as success or failure.
 - **WHEN** the fenced delete returns a revision conflict
 - **THEN** the sim re-reads the authoritative revision, retries, and the
   entity is deleted once the in-flight writes drain
+

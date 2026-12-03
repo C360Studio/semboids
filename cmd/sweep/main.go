@@ -11,6 +11,11 @@
 // downstream-lag / rejection-loss) with the raw signals printed so the
 // campaign doc can quote them.
 //
+// A window is valid only when both the egress frame rate and the sim's own
+// tick counter (boids_physics_ticks_total) reach 95% of -tick-hz; an absent
+// counter is invalid, never a pass. After printing the summary, an invalid
+// window exits 3 so a campaign script stops instead of recording it.
+//
 // Usage: go run ./cmd/sweep -hz 30 [-window 90s] [-warmup 30s] [-boids 200]
 package main
 
@@ -19,6 +24,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -37,10 +43,30 @@ import (
 	"github.com/nats-io/nats.go"
 )
 
+// errInvalidWindow reports a window measured with physics below speed (or
+// without the sim's tick counter); the summary has already been printed.
+var errInvalidWindow = errors.New("invalid window: physics below 95% of tick rate or tick counter missing")
+
+// exitInvalidWindow is the exit status for errInvalidWindow, distinct from 1
+// (the sweep itself failed) so a caller can tell the two apart.
+const exitInvalidWindow = 3
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintf(os.Stderr, "sweep: %v\n", err)
-		os.Exit(1)
+		os.Exit(exitCode(err))
+	}
+}
+
+// exitCode maps run's error to the process exit status.
+func exitCode(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, errInvalidWindow):
+		return exitInvalidWindow
+	default:
+		return 1
 	}
 }
 
@@ -74,8 +100,21 @@ func parseFlags() config {
 	return c
 }
 
+// validate rejects a target that would make every window meaningless before
+// the sweep touches NATS or the dial: with no positive tick rate there is no
+// 95% bar to measure against.
+func (c config) validate() error {
+	if !(c.tickHz > 0) {
+		return fmt.Errorf("-tick-hz must be > 0, got %v", c.tickHz)
+	}
+	return nil
+}
+
 func run() error {
 	cfg := parseFlags()
+	if err := cfg.validate(); err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -114,6 +153,9 @@ func run() error {
 	printSummary(sum)
 	if cfg.jsonOut {
 		printJSON(sum)
+	}
+	if !sum.ValidWindow {
+		return errInvalidWindow
 	}
 	return nil
 }
@@ -300,6 +342,16 @@ func (s snapshot) sumSeries(metric string, labelKey, labelVal string) float64 {
 	return total
 }
 
+// has reports whether any series named metric is present.
+func (s snapshot) has(metric string) bool {
+	for _, smp := range s.samples {
+		if smp.name == metric {
+			return true
+		}
+	}
+	return false
+}
+
 // sumSeriesWhere totals every series named metric whose labels match all of
 // the given key=value pairs — the multi-label form of sumSeries (e.g.
 // operation=put AND kv_bucket=incoming). An empty match sums the whole family.
@@ -401,11 +453,18 @@ type windowSummary struct {
 	EntitiesPerS  float64 `json:"entities_per_s"`
 	DropsDelta    float64 `json:"drops_delta"`
 	PhysicsFPS    float64 `json:"physics_fps"`
-	PendingStart  float64 `json:"consumer_pending_start"`
-	PendingEnd    float64 `json:"consumer_pending_end"`
-	PendingTrend  float64 `json:"consumer_pending_trend"`
-	IngestedPerS  float64 `json:"entities_updated_per_s"`
-	RejectionsDlt float64 `json:"mutation_rejections_delta"`
+	// SimTickHz is the sim's own tick rate over the window, from
+	// boids_physics_ticks_total; MissedTicks is the window's delta of
+	// boids_physics_missed_ticks_total (ticks the ticker dropped).
+	// TickCounterPresent is false when either scrape lacked the tick counter.
+	SimTickHz          float64 `json:"sim_tick_hz"`
+	MissedTicks        float64 `json:"missed_ticks"`
+	TickCounterPresent bool    `json:"tick_counter_present"`
+	PendingStart       float64 `json:"consumer_pending_start"`
+	PendingEnd         float64 `json:"consumer_pending_end"`
+	PendingTrend       float64 `json:"consumer_pending_trend"`
+	IngestedPerS       float64 `json:"entities_updated_per_s"`
+	RejectionsDlt      float64 `json:"mutation_rejections_delta"`
 	// Canonical-contract rejections (beta.147+ fail-closed at graph-ingest). A
 	// non-zero delta means entities are being dropped for a non-3-part predicate
 	// or non-6-part entity ID — the migration's proof-of-clean signal, expected
@@ -431,6 +490,12 @@ type windowSummary struct {
 }
 
 const entityStream = "ENTITY"
+
+// The sim's own tick counters (fix-sim-self-measurement D1).
+const (
+	ticksMetric       = "boids_physics_ticks_total"
+	missedTicksMetric = "boids_physics_missed_ticks_total"
+)
 
 func summarize(cfg config, start, end snapshot, framesDelta int64) windowSummary {
 	win := end.at.Sub(start.at).Seconds()
@@ -459,10 +524,15 @@ func summarize(cfg config, start, end snapshot, framesDelta int64) windowSummary
 			end.sumSeries("boids_graph_entities_published_total", "", "")),
 		DropsDelta: end.sumSeries("boids_graph_snapshots_dropped_total", "", "") -
 			start.sumSeries("boids_graph_snapshots_dropped_total", "", ""),
-		PhysicsFPS:   float64(framesDelta) / win,
-		PendingStart: pendStart,
-		PendingEnd:   pendEnd,
-		PendingTrend: pendEnd - pendStart,
+		PhysicsFPS: float64(framesDelta) / win,
+		SimTickHz: perS(start.sumSeries(ticksMetric, "", ""),
+			end.sumSeries(ticksMetric, "", "")),
+		MissedTicks: end.sumSeries(missedTicksMetric, "", "") -
+			start.sumSeries(missedTicksMetric, "", ""),
+		TickCounterPresent: start.has(ticksMetric) && end.has(ticksMetric),
+		PendingStart:       pendStart,
+		PendingEnd:         pendEnd,
+		PendingTrend:       pendEnd - pendStart,
 		IngestedPerS: perS(start.sumSeries("semstreams_datamanager_entities_updated_total", "", ""),
 			end.sumSeries("semstreams_datamanager_entities_updated_total", "", "")),
 		RejectionsDlt: end.sumSeries("semstreams_graph_ingest_mutation_rejections_total", "", "") -
@@ -490,8 +560,13 @@ func summarize(cfg config, start, end snapshot, framesDelta int64) windowSummary
 	// Allow 5% jitter: fps is frames counted over a wall-clock window whose
 	// boundaries don't align to tick edges, so a healthy 30Hz loop measures a
 	// hair under 30. Only a genuine shortfall (physics starved by the sweep or
-	// boid density) invalidates the window.
-	s.ValidWindow = cfg.tickHz <= 0 || s.PhysicsFPS >= 0.95*cfg.tickHz
+	// boid density) invalidates the window. Both the egress frames and the
+	// sim's own tick counter must keep pace; a missing counter is unknown, and
+	// unknown is never a pass.
+	// A nonpositive target has no bar to clear, so it is never valid (run
+	// rejects it up front; this keeps summarize honest on its own).
+	s.ValidWindow = cfg.tickHz > 0 && s.TickCounterPresent &&
+		s.PhysicsFPS >= 0.95*cfg.tickHz && s.SimTickHz >= 0.95*cfg.tickHz
 	s.Classification = classify(s)
 	return s
 }
@@ -503,7 +578,7 @@ func classify(s windowSummary) string {
 	const pendingGrow = 50 // messages of net growth over the window
 	switch {
 	case !s.ValidWindow:
-		return "invalid (physics fps < 30 — raise headroom or lower boids)"
+		return "invalid (physics below 95% of tick rate or tick counter missing — raise headroom or lower boids)"
 	case s.PredicateRejectDlt > 0 || s.EntityStateRejectDlt > 0:
 		return "contract-reject (non-canonical predicate/entity-id dropped fail-closed — check *_contract_rejections_total{reason})"
 	case s.DropsDelta > 0 && s.PendingTrend < pendingGrow:
@@ -525,7 +600,7 @@ func printSummary(s windowSummary) {
  dial            %.4g Hz   boids %d   window %.0fs
  achieved        %.2f snapshots/s   %.1f entities/s
  snapshot drops  %.0f (Δ over window)
- physics fps     %.1f  (%s)
+ physics fps     %.1f  (%s)   sim ticks %.1f/s   missed %.0f
  ingest pending  %.0f → %.0f  (Δ %+.0f)
  ingested        %.1f entities/s updated   rejections Δ %.0f
  contract-reject predicate Δ %.0f   entity-id Δ %.0f
@@ -538,7 +613,7 @@ func printSummary(s windowSummary) {
 		s.DialHz, s.Boids, s.WindowSeconds,
 		s.SnapshotsPerS, s.EntitiesPerS,
 		s.DropsDelta,
-		s.PhysicsFPS, validLabel(s.ValidWindow),
+		s.PhysicsFPS, validLabel(s.ValidWindow), s.SimTickHz, s.MissedTicks,
 		s.PendingStart, s.PendingEnd, s.PendingTrend,
 		s.IngestedPerS, s.RejectionsDlt,
 		s.PredicateRejectDlt, s.EntityStateRejectDlt,
