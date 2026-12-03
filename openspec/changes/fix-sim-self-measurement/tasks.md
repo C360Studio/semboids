@@ -1,6 +1,6 @@
 ## 1. Approval
 
-- [ ] 1.1 Hold: OPEN-Q proposal awaits owner approval. The owner (or, under hold-my-beer, a judge) approves `proposal.md` and `design.md` at the digest `task spec:queue` prints, ruling D1–D5. Q1 and Q2 were ruled by the design judge (PR #40, 2026-12-03).
+- [x] 1.1 The judge approved the recommended options for D1–D5 in the proposal and design at `sha256:975a3431cadc`.
 
 ## 2. Missed-tick detection (D1)
 

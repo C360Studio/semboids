@@ -1,6 +1,7 @@
 # Proposal: The Simulator Measures Itself
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:975a3431cadc
 
 ## Decisions you are making by approving
 
