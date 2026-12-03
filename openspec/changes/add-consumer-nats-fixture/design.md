@@ -60,14 +60,16 @@ the step and let testcontainers pull lazily: simpler, but the first test then pa
 
 - One container per test keeps today's cost and the macOS Docker Desktop host-port loss SemEngine documents; marked
   `// shortcut:` with "upgrade when a port-loss flake is filed".
-- Under D2(a), a count difference is attributed by rerunning with the image line set to the 2.14 digest.
+- Under D2(a), a lost baseline pass can be diagnosed by rerunning with the image line set to the 2.14 digest; the
+  diagnosis explains it but never excuses it: any lost baseline pass fails the change (Q2).
 - Fixture correctness is proven mainly by the 12 converted suites; its own tests cover the image line being
   digest-pinned and the stream bounds (literals from the Context above).
 
 ## Migration Plan
 
-Measure counts at `1fbc86a` first (`go test -race -count=1 -json`, with and without `-tags=integration`), add the
-package, convert the files, delete nothing else, re-measure, record both in the PR. Rollback is a revert.
+Record each lane's passing test and subtest names at `1fbc86a` first (`go test -race -count=1 -json ./...`, with and
+without `-tags=integration`), add the package, convert the files, delete nothing else, re-record on the head and
+compare per Q2. Rollback is a revert.
 
 ## Open Questions
 
@@ -75,4 +77,15 @@ package, convert the files, delete nothing else, re-measure, record both in the 
   (2026-12-03, read at `ac6cf15`): pin
   `nats:2.15.0-alpine@sha256:ac8f88a6494bffc2c2a5289a0ca61cb28a9145c11ba5677cf24265d07f46d8d4`. The fixture must
   still match the image #20 records (PR #38 had recorded none at `fa97f2d`); if #20 records another image, this design
-  is revised to it and resubmitted for approval. If counts change, rerun on the 2.14 digest to isolate the broker.
+  is revised to it and resubmitted for approval. A rerun on the 2.14 digest diagnoses a lost pass; it does not excuse one (Q2).
+- **Q2 (owner ruling): what does "same test and subtest counts" mean once the fixture adds its own tests?** Issue #21
+  asks for equal counts, but task 3.2 adds one unit and one integration test, so totals rise even when nothing is
+  lost (approval judge, PR #39 comment 2026-12-03T00:09:34Z). (a, recommended) Change the criterion to a name rule:
+  in each lane (race unit; race integration) every test and subtest name passing at `1fbc86a` passes at the head; no
+  test fails or skips; names new at the head are exactly the fixture tests task 3.2 lists, reported separately, so
+  head total = baseline total + that list; any lost baseline pass fails, explained or not. Stronger than equal totals,
+  which a lost test plus an added one would satisfy. Owed by the owner if chosen: edit issue #21's *Done when* to
+  match. (b) Keep equal totals literally: the fixture's checks add no `Test` or `t.Run`, folding the digest check into
+  `TestCIWorkflowGate` (`test/contract/workflow_gate_test.go:415`) and the bounds check into an existing integration
+  test. Issue text unchanged, but two checks hide under unrelated names. Under (b) the spec scenario reverts to equal
+  totals and tasks 3.2 and 5.1 follow it.

@@ -4,9 +4,9 @@
 
 ## 2. Baseline
 
-- [ ] 2.1 At `1fbc86a`, record test and subtest pass counts for `go test -race -count=1 -json ./...` and the same
-  with `-tags=integration` (premise: `docs/migration/shared-pin/target/README.md:21-22`, 203 / 221 at the frozen
-  pin). Check: both counts and the commit are quoted in the PR body.
+- [ ] 2.1 At `1fbc86a`, record each lane's passing test and subtest names and totals from `go test -race -count=1
+  -json ./...` and the same with `-tags=integration` (premise: `docs/migration/shared-pin/target/README.md:21-22`,
+  203 / 221 at the frozen pin). Check: both totals and the commit are quoted in the PR body; name lists attached.
 
 ## 3. Fixture
 
@@ -29,7 +29,9 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Re-measure 2.1's counts on the branch head; they match, or the difference is attributed per design Risks.
+- [ ] 5.1 Re-record 2.1 on the branch head and compare per design Q2: every baseline name passes in its lane, no
+  fail or skip, and the only new names are task 3.2's tests, reported separately. A lost baseline pass fails this
+  task whatever its explanation.
 - [ ] 5.2 `task verify` passes; the broker image matches the one #20 records.
 
 ## 6. Close
