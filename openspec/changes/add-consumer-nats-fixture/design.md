@@ -40,7 +40,7 @@ Cost: a new direct dependency with a large closure; no Docker; the server versio
 records" cannot apply, and it forecloses testing the shipped image. Seam: a developer calls `natstest.New(t)` and
 never sees which; doing nothing leaves 12 files that fail to compile at the swap.
 
-**D2. Broker image.** (a, recommended) SemEngine's digest-pinned `nats:2.15.0-alpine@sha256:ac8f88a6…`: the image
+**D2. Broker image — ruled (a), see Q1.** (a, recommended) SemEngine's digest-pinned `nats:2.15.0-alpine@sha256:ac8f88a6…`: the image
 SemEngine's graph components are proven against, carried unchanged across the swap. Risk: the count comparison
 changes the fixture and the server version at once. (b) Keep `nats:2.14-alpine` at digest `4063edae…`: isolates the
 fixture swap against the 221-pass baseline; the image then moves at #24, a second variable change there. (c)
@@ -71,5 +71,8 @@ package, convert the files, delete nothing else, re-measure, record both in the 
 
 ## Open Questions
 
-- **Q1 (owner ruling, via D2): which broker image?** Recommended: D2(a), unless #20 records otherwise; if it does,
-  this design is edited to #20's image and re-approved.
+- **Q1 (closed): which broker image?** Ruled D2(a) by a judge, codex (gpt-6.2-astra, high), in a PR #39 comment
+  (2026-12-03, read at `ac6cf15`): pin
+  `nats:2.15.0-alpine@sha256:ac8f88a6494bffc2c2a5289a0ca61cb28a9145c11ba5677cf24265d07f46d8d4`. The fixture must
+  still match the image #20 records (PR #38 had recorded none at `fa97f2d`); if #20 records another image, this design
+  is revised to it and resubmitted for approval. If counts change, rerun on the 2.14 digest to isolate the broker.

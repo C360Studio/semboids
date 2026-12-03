@@ -10,7 +10,7 @@
 
 ## 3. Fixture
 
-- [ ] 3.1 Add `internal/natstest/nats-image` holding the image ruled in design Q1, and `internal/natstest` with
+- [ ] 3.1 Add `internal/natstest/nats-image` holding `nats:2.15.0-alpine@sha256:ac8f88a6…` (design Q1, ruled D2(a)), and `internal/natstest` with
   `New(t)` and `CreateStream(t, c, name, subjects...)` per design D3 (premises: SemStreams
   `natsclient/test_client.go:759-762,854-871,919-930`). Check: `go vet -tags=integration ./internal/natstest/`.
 - [ ] 3.2 Tests with `// spec:` citations of the new Requirement: a unit test that the image line matches
