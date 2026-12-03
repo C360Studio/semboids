@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/natsclient"
 	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	"github.com/c360studio/semstreams/pkg/lifecycle"
@@ -102,11 +102,8 @@ func startCullChain(
 	// E2E: JetStream + KV (rule stateful evaluator + ENTITY_STATES). The
 	// ENTITY stream carries entity mutations from graph-ingest's handlers to
 	// its own consumer (the create/update path).
-	tc := natsclient.NewTestClient(t,
-		natsclient.WithE2EDefaults(),
-		natsclient.WithStreams(natsclient.TestStreamConfig{
-			Name: "ENTITY", Subjects: []string{"entity.>"},
-		}))
+	nc := natstest.New(t)
+	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
 
 	payloadReg := payloadregistry.New()
 	if err := payloadbuiltins.Register(payloadReg); err != nil {
@@ -126,13 +123,13 @@ func startCullChain(
 
 	// One Manager owns the flock.boid workflow — the framework fans it to the
 	// rule processor (lifecycle_transition) and the sim (spawn Create) via deps.
-	mgr := lifecycle.NewManager(tc.Client, slog.Default())
+	mgr := lifecycle.NewManager(nc, slog.Default())
 	if err := mgr.Register(boidgraph.BoidWorkflow()); err != nil {
 		t.Fatalf("register boid workflow: %v", err)
 	}
 
 	deps := component.Dependencies{
-		NATSClient:       tc.Client,
+		NATSClient:       nc,
 		Logger:           slog.Default(),
 		Platform:         component.PlatformMeta{Org: "c360", Platform: "semboids"},
 		PayloadRegistry:  payloadReg,
@@ -191,7 +188,7 @@ func startCullChain(
 	simLC, _ := component.AsLifecycleComponent(simInst)
 
 	frames := make(chan [][]float64, 256)
-	if _, err := tc.Client.Subscribe(ctx, DefaultSubject, func(_ context.Context, msg *natspkg.Msg) {
+	if _, err := nc.Subscribe(ctx, DefaultSubject, func(_ context.Context, msg *natspkg.Msg) {
 		var f struct {
 			Boids [][]float64 `json:"boids"`
 		}
@@ -216,7 +213,7 @@ func startCullChain(
 	// boidEntityCount reports how many boid entities remain in ENTITY_STATES —
 	// the reclaim (graph.mutation.entity.delete) side of the chain.
 	boidEntityCount := func() int {
-		kv, err := tc.Client.WaitForBucket(ctx, "ENTITY_STATES", 30*time.Second)
+		kv, err := nc.WaitForBucket(ctx, "ENTITY_STATES", 30*time.Second)
 		if err != nil {
 			return -1
 		}
