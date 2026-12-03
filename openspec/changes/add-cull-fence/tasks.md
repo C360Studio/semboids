@@ -16,7 +16,7 @@
   next snapshot, and a fenced boid gets no neighbor reconcile. Not wired into the cull path yet: that is 2.2's
   waiter. Mutants (buffered fence channel, no marshal skip, no neighbor-loop skip, no fence priority) all report
   `detection`.
-- [ ] 2.2 Fence waiter (D2, D3). Premise: today the delete is submitted at observation (`internal/sim/lifecycle.go:
+- [x] 2.2 Fence waiter (D2, D3). Premise: today the delete is submitted at observation (`internal/sim/lifecycle.go:
   159-162`). After the publisher confirms, publish one fence marker for the boid (a SemBoids-owned Graphable built
   from the entity ID alone: one reclaim-fence triple with a per-cull token; no position, velocity, neighbor or
   lifecycle facts; its payload registration lands wherever #22 puts payload registration) with `PublishToStreamWithAck` and keep its stream sequence F; hold `(F, entityID)` until
@@ -27,8 +27,17 @@
   test over fakes with literals (F = 10: applied 9 holds, 10 and 11 release, other generation holds; not-found, read
   error and publish error hold); mutation check on the comparison reports `detection`; the physics loop gains no call
   (`internal/sim/component.go:575-640` unchanged). Blocked until semengine#863 ships in the port's pin.
-  Hold: BLOCKED C360Studio/semengine#863 is open; the port's pin is v0.1.0-alpha.10 (checked 2026-12-03). Gates 2.3.
-- [ ] 2.3 Rewrite `TestReclaimedBoidRejectsDelayedPreCullSnapshot` (D4). Premise: it publishes the held bytes after
+  Done in #37 (PR #52) on SemEngine v0.1.0-alpha.11, whose `appliedSequence` verb (semengine#866) is the read:
+  `internal/sim/reclaim.go` (waiter), `internal/boidgraph/fence.go` (`boids.fence.v1` on `entity.boid.fence`), and
+  the `boids_lifecycle_reclaim_fence_errors_total` counter. The verb answers `reached` and compares the generation and
+  F itself, so "applied 9 holds, 10 and 11 release, other generation holds" is SemEngine's tested answer
+  (`processor/graph-ingest/applied_sequence.go`); the unit table pins what SemBoids owns: the request carries
+  (entity, stream, F = 10) exactly, only `reached: true` releases, and not reached, a read error, an undecodable
+  reply and a failed publish hold. Deviation: the verb answers "nothing recorded" and "not yet applied" alike
+  (`reached: false`), so a missing record is held and gauged but cannot be counted apart; failed reads and publishes
+  are counted. Mutants (release on not reached, ask F+1, ask an unpublished marker, publish before the fence, record
+  F-1) all report `detection`.
+- [x] 2.3 Rewrite `TestReclaimedBoidRejectsDelayedPreCullSnapshot` (D4). Premise: it publishes the held bytes after
   the delete (`internal/boidgraph/reclamation_qualification_test.go:46-50`). Run graph-ingest with two lanes,
   `max_deliver` 1 and a short `ack_wait`, and verify four schedules independently, each asserting its precondition
   (else `inconclusive`, retried):
@@ -45,7 +54,17 @@
   (4) restart with a retained lifecycle-only culled entry: the initial sync fences it, the marker applies, the entity
   is reclaimed, and no position triple is written.
   Check: all pass at the port branch's pin, and the test joins the ordinary integration gate.
-- [ ] 2.4 Update `reclaimRetries`' premise comment (`lifecycle.go:35-38`) and cite the new requirements from each
+  Done in #37 (PR #52): the qualifier moved to `internal/sim/cull_fence_integration_test.go` (tag `integration`
+  only; the `qualification`-tagged file is retired) so it drives the sim's own fence, watcher and waiter. Measured
+  at alpha.11: an ack timer starts when graph-ingest pulls a delivery, and the floor passes a given-up delivery only
+  when a later input is acked, so (1) uses `ack_wait` 100ms, heavy same-lane fillers, and a stream of other-lane
+  probes until the held snapshot applies; its precondition samples the floor past the held sequence while the boid
+  lacks the held snapshot. (2) uses `max_deliver` 2 and a second same-lane burst after the marker, and proves the late
+  path from graph-ingest's own debug line for that sequence ("its entity is absent"). (3) and (4) cull through
+  lifecycle with the cull watcher running or before it starts. A wrong outcome fails before the precondition is
+  weighed. Runs: 4/4 plain and 3/3 under `-race`, every schedule on its first attempt. Overlay mutant (release without
+  waiting) fails (1) with "delete issued before the held snapshot and the marker applied".
+- [x] 2.4 Update `reclaimRetries`' premise comment (`lifecycle.go:35-38`) and cite the new requirements from each
   new or changed test (`// spec: boid-lifecycle / Reclamation waits until no queued snapshot can recreate the boid`,
   `// spec: graph-snapshots / The publisher stops publishing a culled boid`). Check: `task test:spec`.
 
