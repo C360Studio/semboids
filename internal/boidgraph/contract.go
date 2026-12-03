@@ -16,6 +16,11 @@ const (
 	NeighborGroup = "neighbors"
 	// NeighborPredicate is the boid↔boid edge predicate the group owns.
 	NeighborPredicate = "flock.neighbor.of"
+	// SnapshotSource is the one source identity of every snapshot statement,
+	// its message envelope and the neighbor clear. SemEngine's reconcile
+	// replaces only the named source's statements, so a clear under any other
+	// source succeeds and removes nothing.
+	SnapshotSource = "semboids-sim"
 )
 
 // NeighborContract declares the reconcile-mode group for `flock.neighbor.of`.

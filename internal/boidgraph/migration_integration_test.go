@@ -122,7 +122,6 @@ func lifecycleFacts(facts map[string][]any) map[string][]any {
 // must preserve lifecycle phase, including a terminal phase, and replace edges.
 // spec: migration-qualification / Snapshots preserve lifecycle facts and current neighbor relationships
 func TestSnapshotsPreserveLifecycleFactsAndRetractDeletedNeighbors(t *testing.T) {
-	t.Skip("port: SemEngine refuses a neighbor reconcile with no Metadata.Source; restored by #26")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	g := newMigrationGraph(t, ctx)
