@@ -20,7 +20,6 @@ import (
 	"github.com/c360studio/semstreams/graph"
 	"github.com/c360studio/semstreams/message"
 	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/payloadbuiltins"
 	"github.com/c360studio/semstreams/payloadregistry"
 	"github.com/c360studio/semstreams/pkg/projection"
 	graphclustering "github.com/c360studio/semstreams/processor/graph-clustering"
@@ -30,6 +29,7 @@ import (
 	"github.com/c360studio/semstreams/vocabulary"
 
 	"github.com/c360studio/semboids/internal/boidgraph"
+	"github.com/c360studio/semboids/internal/payloads"
 )
 
 func boidID(n int) string {
@@ -146,12 +146,8 @@ func TestLPADistinguishesDisjointFlocks(t *testing.T) {
 	defer cancel()
 
 	payloadReg := payloadregistry.New()
-	if err := payloadbuiltins.Register(payloadReg); err != nil {
-		t.Fatalf("register builtins: %v", err)
-	}
-
-	if err := boidgraph.RegisterPayloads(payloadReg); err != nil {
-		t.Fatal(err)
+	if err := payloads.Register(payloadReg); err != nil {
+		t.Fatalf("register payloads: %v", err)
 	}
 
 	registry := component.NewRegistry()
