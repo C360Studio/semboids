@@ -1,6 +1,6 @@
 ## 1. Approval
 
-- [ ] 1.1 Hold: OPEN-Q proposal awaits owner approval. The owner (or, under hold-my-beer, a judge) approves `proposal.md` and `design.md` at the digest `task spec:queue` prints, ruling D1–D4 and Q1–Q2.
+- [ ] 1.1 Hold: OPEN-Q proposal awaits owner approval. The owner (or, under hold-my-beer, a judge) approves `proposal.md` and `design.md` at the digest `task spec:queue` prints, ruling D1–D4. Q1 and Q2 were ruled by the design judge (PR #40, 2026-12-03).
 
 ## 2. Missed-tick detection (D1)
 
@@ -19,12 +19,12 @@
 
 ## 5. Population ceiling (D4)
 
-- [ ] 5.1 Add `max_boids` (default per Q1) to `Config` (`internal/sim/component.go:38-60`) and its schema; reject `boids > max_boids`. Check: config test.
+- [ ] 5.1 Add `max_boids` (default 1000, Q1) to `Config` (`internal/sim/component.go:38-60`) and its schema; reject `boids > max_boids`. Check: config test.
 - [ ] 5.2 Trim `stageSpawn` (`internal/sim/population.go:24-31`) to the ceiling counting live, staged and in-flight boids; the loop records the live count in `applyPopulation` (`component.go:671-683`). Check: reference-model property test over random spawn/drain/apply histories (`testing/quick` or `testing.F`): population never exceeds the ceiling and refused equals requested minus applied; mutation check reports `detection`.
 - [ ] 5.3 Count refused boids in `boids_lifecycle_spawns_refused_total`; replace the `churnCap` comment (`internal/sim/lifecycle.go:308-310`). Check: unit test.
 
 ## 6. Follow-up, verification and close
 
-- [ ] 6.1 File the flock-wide-measures issue (Q2) citing #33 item 3, unplaced.
+- [x] 6.1 File the flock-wide-measures issue (Q2): #41, unplaced, linked from #33.
 - [ ] 6.2 `task verify` passes; `task test:spec` resolves every new test's `// spec:`.
 - [ ] 6.3 Archive this change after the approving review record.

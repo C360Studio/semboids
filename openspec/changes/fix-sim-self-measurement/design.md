@@ -26,7 +26,7 @@ Requirements and touches four capabilities).
 ## Goals / Non-Goals
 
 Goals: a slow or dropped tick is visible in health, data flow and metrics; a starved sweep window stops the caller;
-the two half-built bounds are finished or removed. Non-goals: flock-wide measures (split out), rules acting on any
+the two half-built bounds are finished or removed. Non-goals: flock-wide measures (split to #41), rules acting on any
 of this, the SemEngine port.
 
 ## Decisions
@@ -66,7 +66,7 @@ of this, the SemEngine port.
 
 ### D4. The churn and spawn ceiling
 
-- **A (recommended): a `max_boids` ceiling, default 1000.** `stageSpawn` trims a wave to
+- **A (recommended): a `max_boids` ceiling, default 1000 (Q1, ruled).** `stageSpawn` trims a wave to
   `max_boids − live − staged − in-flight` and counts refused boids in `boids_lifecycle_spawns_refused_total`; the
   loop records the live count when it applies a drain, under the same mutex, so the bound is exact. A seed
   population above the ceiling fails configuration. Cost: ~40 lines; blast radius `internal/sim`.
@@ -88,5 +88,8 @@ No data migration: `expired` was never written. Qualification (#30) runs both ar
 
 ## Open Questions
 
-- Q1 (owner): ceiling default. Recommended: 1000. Alternatives: 2000; 0 (unbounded unless configured).
-- Q2 (owner): split item 3 (flock-wide measures) to its own issue. Recommended: yes, unplaced for the coordinator.
+None open. Both were ruled by the judge ruling on PR #40 (codex gpt-6.2-astra, high; https://github.com/C360Studio/semboids/pull/40#issuecomment-7362883889) on 2026-12-03:
+
+- Q1 (closed): ceiling default is 1000. 2000 lacks evidence a baseline campaign needs it; 0 leaves the unbounded
+  path open by default. It is an operating limit, not a measured capacity claim.
+- Q2 (closed): item 3 (flock-wide measures) is split to #41, filed unplaced and linked from #33.

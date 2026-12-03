@@ -14,8 +14,6 @@ Approving accepts the recommended option of each decision unless you name anothe
   by being culled, as today.
 - When spawn requests or the churn dial would push the flock past a ceiling (1000 boids unless configured), the extra
   boids are not added and a counter says how many were refused, so a load run cannot grow the flock without limit.
-- When this change lands, measuring the flock as a whole (how tight or aligned it is) is filed as its own issue, not
-  built here.
 
 ## Why
 
@@ -42,8 +40,8 @@ population count. It stays off NATS, rules, lifecycle and graph-ingest; the subs
 
 ## Non-goals
 
-- Flock-wide measures (cohesion, order, population against target), item 3 of #33: filed as a new issue.
+- Flock-wide measures (cohesion, order, population against target), item 3 of #33: split to #41 by the design ruling.
 - Rules that react to the tick rate or the ceiling; a deadline timer (C360Studio/semengine#703).
 - Any SemStreams or SemEngine dependency change. No substrate gap found, so no upstream issue to file.
 
-Closes #33.
+Closes #33 (items 1, 2 and 4; item 3 is #41).
