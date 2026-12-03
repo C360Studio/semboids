@@ -19,8 +19,8 @@ Approving accepts the recommended option of each decision unless you name anothe
   it can no longer compile because the feature is gone, and every such test is listed in the pull request.
 - When the program shuts down, it stops services first, then configuration, then the profiler, then the broker
   connection, each with its own time limit.
-- Milestone 2 lands on a new `semengine-port` branch with CI and the merge gate turned on for it; extending the
-  required-checks ruleset to that branch is yours to do (open question Q1).
+- Milestone 2 lands on a new `semengine-port` branch, as ruled on Q1: you first turn CI and the merge gate on for
+  it in a small change to `main`, cut the branch, and extend the required-checks rule to it; issues close by hand.
 
 ## Why
 

@@ -92,9 +92,8 @@ until milestone 4. Rollback is not merging.
 
 ## Open Questions
 
-- **Q1 (owner ruling needed) — which branch milestone 2 lands on.** #35 rules "one exclusive SemEngine branch", but
-  no such branch exists, CI and Merge check run only for `main`, and `Closes #n` fires only on the default branch.
-  Recommended **(a)**: cut `semengine-port` from `main`; a small `main` PR first adds it to both workflows'
-  `branches:` lists; the owner extends `main-required-checks` (or a copy) to it; this PR retargets there and the
-  coordinator closes each issue by hand at merge. (b) Land milestone 2 on `main` directly, as semsource and semteams
-  did: needs #35 and the epic's "milestone 4 cuts `main` over" rule re-ruled, and leaves `main` unbootable until #25.
+- **Q1 — ruled 2026-12-03** on PR #47 (judge, codex gpt-6.2-astra, high; comment 7365407086): **(a)**. The owner
+  lands a gate-file PR on `main` adding `semengine-port` to `ci.yml` (push and pull_request branches) and
+  `merge-check.yml` (pull_request branches), cuts `semengine-port` from that commit, and extends
+  `main-required-checks` to it while keeping `main`. Then #47 retargets there, and the coordinator closes each issue
+  by hand after its port-branch merge, starting with #24. No questions remain open.
