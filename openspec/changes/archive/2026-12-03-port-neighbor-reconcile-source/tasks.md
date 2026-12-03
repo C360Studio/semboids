@@ -30,7 +30,7 @@
   `go test -overlay`, `empty neighbors preserve terminal phase`); `SnapshotSource` renamed (new integration test,
   `after reconcile to {1}` kept all four edges; unit test). `publisher.go` sha256 unchanged before and after.
 - [x] 2.5 `task verify` and `task test:spec` green; the PR body lists the restored tests against #24's table.
-- [ ] 2.6 Once the review record approves, comment on #30 that neighbor replacement and empty clearing are proved,
+- [x] 2.6 Once the review record approves, comment on #30 that neighbor replacement and empty clearing are proved,
   naming the tests and the reviewed commit.
 
 ## 4. Review round 1 (REQUEST CHANGES at 2fe622e, codex gpt-6.2-astra high)
@@ -45,4 +45,4 @@
 
 ## 3. Close
 
-- [ ] 3.1 Archive this change in a document-only commit after the approving review record.
+- [x] 3.1 Archive this change in a document-only commit after the approving review record.
