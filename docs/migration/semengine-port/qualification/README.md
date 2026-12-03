@@ -32,7 +32,15 @@ results are ratios, not absolute rates.
   window when it lacks a family it needs (`TestSummarizeReadsSemEngineFamilies`, `TestSummarizeListsMissingFamilies`).
 - The `scripts/qualification` tools take `--substrate` and build every family name from one table. They refuse a
   binary that links a different substrate and report absent families as missing.
-- Mutation checks gave `detection` in all five cases ([tools-mutation.txt](tools-mutation.txt)).
+- Mutation checks gave `detection` in all twelve cases ([tools-mutation.txt](tools-mutation.txt)).
+- Review round 1 fixes (PR #55 comment 7392444950):
+  - The sweep requires and reads only graph-ingest's own backlog series,
+    `stream="ENTITY",consumer="graph-ingest-entity-wildcard"`, at both scrapes (`TestSummarizeReadsOnlyGraphIngestBacklog`).
+  - `aggregate.py` returns an unproved result for a missing rate, a zero baseline, or a quantile censored at the
+    histogram's top bucket, and the other results survive.
+  - It checks the required hash ticks 300–1800 in all four stable runs and reports a missing tick apart from a
+    mismatch.
+  - `operations.py` judges #765 on the indexed and target revision watermark, not the event count.
 - The rejection families and `websocket_errors_total` are absent on **both** substrates in every run. A labelled
   family with no series is dropped from the scrape, so they are reported as missing, not as zero, as at the floor.
 
@@ -47,7 +55,9 @@ Reconciled by test name against the floor's 203/221 ([gates/reconcile.json](gate
 - Removed: 7 unit and 10 integration names. All are community/LPA tests: `TestLPALibraryOnDisjointCliques` in #24
   (`caba006`); `TestBridgeCommunityInversion`, `TestDecodeCommunity` (+4 subtests), `TestCommunityDataRemainsOptional`,
   `TestDebugDumpOutgoingIndex` and `TestLPADistinguishesDisjointFlocks` in #27 (`6ba49b1`), as ruled in #19.
-- Added: 161 unit and 176 integration names.
+- Added: 161 unit and 176 integration names (59 and 67 top-level tests). Each is attributed in `reconcile.json` to the
+  first commit that adds its `func`. Unit: #14/#15 5, #24 8, #25 1, #27 4, #29 4, #37 19, #39 1, #40 16, #42 1.
+  Integration: #12 1, #14/#15 5, #24 8, #25 1, #26 1, #27 5, #29 6, #37 20, #39 2, #40 17, #42 1.
 
 UI, Node v22.20.0 ([ui/](ui/)): lint passes; svelte-check reports 353 files, 0 errors, 0 warnings; Vitest passes
 35/35; the build passes.
@@ -72,9 +82,14 @@ Paired B/A ratios. Lower throughput is worse; higher latency or backlog growth i
 | stable, e2e p99 s | 63.83, 63.61 | 32.40, 32.43 | 0.508, 0.510 | both new better (separated) |
 | churn, offered/s | 409.97, 409.43 | 409.94, 409.96 | 1.000, 1.001 | matched load |
 | churn, committed writes/s | 414.97, 414.48 | 414.96, 414.99 | 1.000, 1.001 | no repeatable direction (both equal to offered) |
-| churn, backlog growth/s | 0, 0 | 0, 0 | n/a | equal: 0 → 0 outstanding in all four |
+| churn, backlog growth/s | 0, 0 | 0, 0 | unknown (zero baseline) | equal in both pairs: 0 → 0 outstanding in all four |
 | churn, e2e p50 s | 0.116, 0.110 | 0.065, 0.066 | 0.560, 0.603 | both new better (separated) |
 | churn, e2e p99 s | 0.304, 0.335 | 0.248, 0.249 | 0.816, 0.742 | both new better (separated) |
+
+After review round 1, `comparison.json` was regenerated from the same archive. One verdict changed: churn backlog
+growth went from "no repeatable direction" to "equal in both pairs", which matches what this table already said.
+Every other verdict, ratio and floor is unchanged. All eight runs' p50 and p99 are exact quantiles, with none above
+the histogram's top bucket.
 
 Stable is an overload on both arms: about 6,000/s offered against roughly 2,500 (A) and 3,700 (B) committed. The
 gain is in how far behind each falls, not a keep-up result. Churn keeps up on both arms.
@@ -83,7 +98,9 @@ gain is in how far behind each falls, not a keep-up result. Churn keeps up on bo
 - Physics 29.997–30.018 FPS with 0 missed NATS ticks. Maximum frame gap was 37–46ms on B and 38–46ms on A.
 - Churn committed equals offered within 1.3%, with an end backlog of 0.
 - WebSocket deficit is 0.
-- Boid-state SHA-256 at ticks 300 to 2100 (7 ticks) is **identical across all four stable runs, A and B** (correctness).
+- Boid-state SHA-256 at the required ticks 300–1800 (step 300) is present in all four stable runs and **identical across
+  them, A and B** (correctness; `stable_seeded_hash_comparison.verdict` is `identical`, with no missing tick). Tick 2100
+  also matches.
 
 **Carried WebSocket behavior (D5), measured against the frozen behavior:**
 
@@ -119,26 +136,30 @@ climbs about 4.7/s while the ENTITY consumer has 0 outstanding.
 
 ## Restart cases (D6, D7 host/operations)
 
-Both arms used a fresh broker and 30 boids at 1Hz ([operations runs in the archive](performance/summaries)):
+Both arms used a fresh broker and 30 boids at 1Hz. The first run is in the main archive; the round 1 rerun, again on
+a fresh broker, is in [performance/operations-r2/](performance/operations-r2/). Every probe passed again in the
+rerun. The warm-restart row below comes from the rerun, because the first run judged only the event count.
 
 | Probe | A | B |
 | --- | --- | --- |
 | Fresh startup | 30 boids, ENTITY_STATES 30 | same |
 | Process restart, retained broker | re-adopts 30 boids; 30 keys (seq 30 → 60) | same |
-| Warm-restart index progress (#765) | 34 increases in 35s, max lag 30, final 8 | 34 increases in 35s, max lag 30, final 15 |
+| Warm-restart watermark (#765), 35 samples from about 1.2s after restart | progress: indexed revision +1,050; longest flat span with work outstanding 4.07s (threshold 10s); outstanding max 30, final 16 | progress: +1,050; longest flat span 4.08s; outstanding max 30, final 16 |
 | Broker restart, retained storage | seq 1110 retained; graph writes resume to 1140 | same |
 | Index progress after broker reconnect | 1110 → 1120 | 1140 → 1143 |
 | SIGTERM | exit 0, 0.04s | exit 0, 0.04–0.08s |
 | SIGTERM during stalled NATS handshake | exit 1 after 5.03s (dial timeout) | exit 1 in 0.004s |
 | Occupied API port (IPv4 + IPv6) | exit 1 in 0.17s, explicit bind error | exit 1 in 0.12s, explicit bind error |
 
-#765 was not observed at 30 boids over a 35s window. The upstream plateau was at 41.5k entities, so this workload
+#765 was not observed at 30 boids over a 35s window (graph-index `indexed_revision` against `target_revision`). The upstream plateau was at 41.5k entities, so this workload
 does not reach that size.
 
 ## Browser pass and `task demo` (B)
 
-`task demo` ran end to end from an archive of `84eb826`, on its own broker (`semboids-demo-nats`, created by the
-script and removed afterwards) ([demo/demo.log](demo/demo.log)). In the browser
+`task demo` ran end to end from an archive of `84eb826`, on its own broker (`semboids-demo-nats`)
+([demo/demo.log](demo/demo.log)). About 5 seconds earlier, a first direct `bash scripts/demo.sh` run had created that
+broker. I stopped that run to rerun through `task demo`, so line 6 reads "NATS already running". Nothing else used
+the broker, and I removed it afterwards. In the browser
 ([observations](browser/observations.json); [screenshots](browser/)):
 - both panes rendered, with flock colours;
 - Predator off and on was reflected in the backend log and `/boids/rules`;
@@ -146,7 +167,9 @@ script and removed afterwards) ([demo/demo.log](demo/demo.log)). In the browser
 - the dial went 1 → 5 → 1;
 - 2 culls ran with 0 reclaim failures and 0 fence errors.
 
-After a backend restart the UI reconnected on its own backoff in about 15s. After a broker restart, frames and graph
+After a backend restart, the screenshot at about +13s still showed the last pre-restart frame. A page read at about
++15s showed the new process's frames. That is an observer timing, not a measured reconnect delay, and no screenshot
+of the recovered state was taken then. After a broker restart, frames and graph
 writes resumed. I did not read the browser console. The task exited 143 because I stopped it with SIGTERM.
 
 ## D7 capabilities
@@ -170,7 +193,7 @@ writes resumed. I did not read the browser console. The task exited 143 because 
 | 2. Cold start at 30Hz | 3/3 cold starts started, healthy, bootstrapped and committing writes, with no no-responder or circuit log. Readiness gauges were 0 (`building`) in all 11 scrapes of each, and in every scrape of all four 1Hz churn runs, on both pins. | **Open**: full readiness unproved (judge, PR #55 comment 7392393605). Filed as [SemEngine #871](https://github.com/C360Studio/semengine/issues/871). Owed by the owner: closure, or a waiver naming #871 |
 | SemEngine #836 (RULE_STATE growth) | RULE_STATE records per churn run: B 978 → 1,911 and 998 → 2,426 (A 826 → 1,365 and 1,022 → 2,716) | **Open**: owed by the owner, closure or a waiver naming #836 |
 | SemEngine #867 (missing applied-sequence record held silently) | `reclaims_pending` max 0 and final 0 in both B churn runs; no applied-sequence warning (only a benign orphaned-port finding and the handler registration line). These observations cannot tell a missing record from ordinary waiting. | **Open**: owed by the owner, closure or a waiver naming #867 |
-| SemEngine #765 (index plateau after warm restart) | progress shown at 30 boids over 35s | not observed; not a hold |
+| SemEngine #765 (index plateau after warm restart) | the watermark advanced 1,050 revisions; the longest flat span with work outstanding was 4.08s, at 30 boids over 35s (rerun) | not observed; not a hold |
 
 ## Observations not attributed
 

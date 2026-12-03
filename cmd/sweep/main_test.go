@@ -12,7 +12,7 @@ import (
 func substrateAtZero() []sample {
 	return []sample{
 		{name: "semengine_datamanager_entities_updated_total"},
-		{name: "semengine_jetstream_consumer_pending_messages", labels: map[string]string{"stream": "ENTITY"}},
+		{name: "semengine_jetstream_consumer_pending_messages", labels: map[string]string{"stream": "ENTITY", "consumer": "graph-ingest-entity-wildcard"}},
 		{name: "semengine_graph_index_events_processed_total"},
 		{name: "semengine_graph_index_kv_operations_total", labels: map[string]string{"operation": "put", "kv_bucket": "incoming"}},
 		{name: "semengine_graph_ingest_mutation_rejections_total"},
@@ -202,7 +202,7 @@ func TestSummarizeListsMissingFamilies(t *testing.T) {
 	empty := summarize(cfg, snapshot{at: t0, samples: ticks(100)}, snapshot{at: t0.Add(90 * time.Second), samples: ticks(2800)}, 2700)
 	want := []string{
 		"semengine_datamanager_entities_updated_total",
-		"semengine_jetstream_consumer_pending_messages",
+		`semengine_jetstream_consumer_pending_messages{consumer="graph-ingest-entity-wildcard",stream="ENTITY"}`,
 		"semengine_graph_index_events_processed_total",
 		"semengine_graph_index_kv_operations_total",
 		"semengine_graph_ingest_mutation_rejections_total",
@@ -214,7 +214,7 @@ func TestSummarizeListsMissingFamilies(t *testing.T) {
 	}
 	for i, name := range want {
 		start, end := window(100, 2800, 0)
-		end.samples = drop(end.samples, name)
+		end.samples = drop(end.samples, strings.SplitN(name, "{", 2)[0])
 		s := summarize(cfg, start, end, 2700)
 		wantValid := i >= 4 // rejection families do not invalidate
 		if fmt.Sprint(s.MissingFamilies) != fmt.Sprint([]string{name}) || s.ValidWindow != wantValid {
@@ -225,5 +225,47 @@ func TestSummarizeListsMissingFamilies(t *testing.T) {
 	start.samples = drop(start.samples, want[0])
 	if s := summarize(cfg, start, end, 2700); s.ValidWindow || len(s.MissingFamilies) != 1 {
 		t.Errorf("ingest family absent at start: missing=%v valid=%v, want listed and invalid", s.MissingFamilies, s.ValidWindow)
+	}
+}
+
+// Oracle: graph-ingest's backlog is the one series labelled
+// stream="ENTITY",consumer="graph-ingest-entity-wildcard". Another stream's
+// series must not satisfy its presence, and another ENTITY consumer's 900
+// pending must not be attributed to it: start 0 and end 0 here, literal.
+//
+// spec: ingest-telemetry / Campaign sweeps are reproducible
+func TestSummarizeReadsOnlyGraphIngestBacklog(t *testing.T) {
+	cfg := config{tickHz: 30, window: 90 * time.Second}
+	const key = `semengine_jetstream_consumer_pending_messages{consumer="graph-ingest-entity-wildcard",stream="ENTITY"}`
+	replace := func(ss []sample, with ...sample) []sample {
+		var out []sample
+		for _, x := range ss {
+			if x.name != "semengine_jetstream_consumer_pending_messages" {
+				out = append(out, x)
+			}
+		}
+		return append(out, with...)
+	}
+	pending := func(stream, consumer string, v float64) sample {
+		return sample{name: "semengine_jetstream_consumer_pending_messages",
+			labels: map[string]string{"stream": stream, "consumer": consumer}, value: v}
+	}
+
+	// Only an unrelated series at the end scrape: graph-ingest's backlog is unknown.
+	start, end := window(100, 2800, 0)
+	end.samples = replace(end.samples, pending("OTHER", "x", 0), pending("ENTITY", "some-other-consumer", 0))
+	s := summarize(cfg, start, end, 2700)
+	if s.ValidWindow || fmt.Sprint(s.MissingFamilies) != fmt.Sprint([]string{key}) {
+		t.Errorf("unrelated series only: missing=%v valid=%v, want [%s] and invalid", s.MissingFamilies, s.ValidWindow, key)
+	}
+
+	// A present zero beside a busy second ENTITY consumer: 0 → 0, valid.
+	start, end = window(100, 2800, 0)
+	start.samples = replace(start.samples, pending("ENTITY", "graph-ingest-entity-wildcard", 0), pending("ENTITY", "busy", 900))
+	end.samples = replace(end.samples, pending("ENTITY", "graph-ingest-entity-wildcard", 0), pending("ENTITY", "busy", 1800))
+	s = summarize(cfg, start, end, 2700)
+	if s.PendingStart != 0 || s.PendingEnd != 0 || s.PendingTrend != 0 || !s.ValidWindow || len(s.MissingFamilies) != 0 {
+		t.Errorf("busy second consumer: pending %v → %v (Δ %v) valid=%v missing=%v, want 0 → 0, valid, none missing",
+			s.PendingStart, s.PendingEnd, s.PendingTrend, s.ValidWindow, s.MissingFamilies)
 	}
 }

@@ -7,6 +7,7 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
+import aggregate
 import analyze
 import load
 import operations
@@ -143,6 +144,83 @@ class ReviewGuards(unittest.TestCase):
                                 ('semengine', 'path\tgithub.com/c360studio/semengine/cmd/x\n')]:
             with self.assertRaises(RuntimeError):
                 load.check_substrate(substrate, text)
+
+    def test_unavailable_rates_are_unproved_and_other_results_survive(self):
+        def run(name, committed, offered=410.0, p99=0.3):
+            return {'run': name, 'committed_writes_per_s': committed, 'accepted_per_s': 410.0,
+                    'backlog_growth_per_s': 0.0, 'e2e_p50_seconds': 0.1, 'e2e_p99_seconds': p99,
+                    'e2e_p50_seconds_lower_bound': False, 'e2e_p99_seconds_lower_bound': False,
+                    'offered_per_s': offered, 'physics_fps': 30.0, 'missing_nats_ticks': 0,
+                    'ws_missing_ticks': 0, 'outstanding_end': 0}
+        baseline = [run('baseline-churn-1', 415.0), run('baseline-churn-2', 0.0)]
+        target = [run('target-churn-1', None, offered=None), run('target-churn-2', 415.0)]
+        committed = aggregate.direction('committed_writes_per_s', baseline, target)
+        self.assertEqual(committed['verdict'], 'unproved: missing observation')
+        self.assertEqual(committed['ratios'], [None, None])  # missing target; zero baseline
+        self.assertEqual(aggregate.direction('accepted_per_s', baseline, target)['verdict'], 'equal in both pairs')
+        self.assertEqual(aggregate.direction('e2e_p99_seconds', baseline, target)['ratios'], [1.0, 1.0])
+        floors = aggregate.hard_floors(target[0])
+        self.assertIsNone(floors['committed_within_5pct_of_offered'])
+        self.assertIsNone(floors['end_backlog_under_1s_of_offered'])
+        self.assertIs(floors['physics_fps_at_least_29_5'], True)
+        self.assertIs(aggregate.hard_floors(target[1])['committed_within_5pct_of_offered'], True)
+        self.assertIsNone(aggregate.ratio(0.0, 5.0))
+        self.assertIsNone(aggregate.ratio(None, 5.0))
+        self.assertEqual(aggregate.ratio(2.0, 3.0), 1.5)
+
+    def test_censored_quantiles_are_unproved_not_equal(self):
+        # Two p99s at the top finite bucket (60 s) are lower bounds: B/A 1.0 would read "equal".
+        def run(name, bound):
+            return {'run': name, 'e2e_p99_seconds': 60.0, 'e2e_p99_seconds_lower_bound': bound}
+        censored = aggregate.direction('e2e_p99_seconds', [run('a1', True), run('a2', False)],
+                                       [run('b1', False), run('b2', True)])
+        self.assertTrue(censored['verdict'].startswith('unproved'))
+        self.assertIsNone(censored['ratios'])
+        self.assertEqual(censored['censored_runs'], ['a1', 'b2'])
+        exact = aggregate.direction('e2e_p99_seconds', [run('a1', False), run('a2', False)],
+                                    [run('b1', False), run('b2', False)])
+        self.assertEqual(exact['verdict'], 'equal in both pairs')
+
+    def test_stable_hashes_report_missing_ticks_apart_from_mismatches(self):
+        ticks = [str(t) for t in range(300, 1801, 300)]
+        same = {t: 'h' + t for t in ticks}
+        runs = {name: dict(same) for name in ('baseline-stable-1', 'target-stable-1',
+                                              'baseline-stable-2', 'target-stable-2')}
+        self.assertEqual(aggregate.stable_hashes(runs)['verdict'], 'identical')
+        missing = copy.deepcopy(runs)
+        del missing['target-stable-2']['900']
+        result = aggregate.stable_hashes(missing)
+        self.assertEqual(result['verdict'], 'unproved: missing tick')
+        self.assertEqual(result['missing_ticks'], {'target-stable-2': ['900']})
+        self.assertEqual(result['mismatches'], [])
+        empty = copy.deepcopy(runs)
+        empty['baseline-stable-1'] = {}
+        self.assertEqual(aggregate.stable_hashes(empty)['missing_ticks'], {'baseline-stable-1': ticks})
+        self.assertEqual(aggregate.stable_hashes({k: v for k, v in runs.items() if k != 'target-stable-1'})['verdict'],
+                         'unproved: missing tick')
+        changed = copy.deepcopy(runs)
+        changed['target-stable-1']['1500'] = 'other'
+        result = aggregate.stable_hashes(changed)
+        self.assertEqual((result['verdict'], result['mismatches'], result['missing_ticks']), ('mismatch', ['1500'], {}))
+
+    def test_warm_restart_judges_the_watermark_not_events(self):
+        # Flat watermark with outstanding work while events keep rising: a #765 plateau.
+        flat = [{'t': float(t), 'events': 100 + 10 * t, 'indexed': 500, 'target': 520 + t} for t in range(35)]
+        result = operations.index_progress_verdict(flat)
+        self.assertEqual(result['verdict'], 'plateau with outstanding work')
+        self.assertEqual(result['longest_plateau_seconds'], 34.0)
+        # Two early advances, then a stall for the rest of the window: still a plateau.
+        early = [{'t': float(t), 'indexed': 500 + min(t, 2), 'target': 530} for t in range(35)]
+        self.assertEqual(operations.index_progress_verdict(early)['verdict'], 'plateau with outstanding work')
+        # A short pause under the threshold, then the watermark keeps up: progress.
+        moving = [{'t': float(t), 'indexed': 500 + t - (1 if t == 5 else 0), 'target': 505 + t} for t in range(35)]
+        self.assertEqual(operations.index_progress_verdict(moving)['verdict'], 'progress')
+        # Caught up and idle: the watermark never moves and nothing is outstanding.
+        idle = [{'t': float(t), 'indexed': 500, 'target': 500} for t in range(35)]
+        self.assertEqual(operations.index_progress_verdict(idle)['verdict'], 'unproved: watermark did not move')
+        missing = [dict(row) for row in moving]
+        missing[3].pop('indexed')
+        self.assertTrue(operations.index_progress_verdict(missing)['verdict'].startswith('unproved'))
 
     def test_cleanup_keeps_app_and_broker_cleanup_after_observer_failures(self):
         app = Mock()

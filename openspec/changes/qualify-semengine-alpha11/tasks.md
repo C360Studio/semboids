@@ -69,3 +69,23 @@
 - [ ] 6.2 Independent cross-provider Go and Svelte review of the evidence.
 - [ ] 6.3 Disposition table: each qualification blocker closed, or filed in SemEngine and waived by the owner by number.
 - [ ] 6.4 Archive this change after the approving review record.
+
+## 7. Review round 1 (REQUEST CHANGES at `eeb3c01`, codex gpt-6.2-astra high, comment 7392444950)
+
+- [x] 7.1 The sweep requires and reads only `stream="ENTITY",consumer="graph-ingest-entity-wildcard"` at both scrapes
+  (`cmd/sweep/main.go` `ingestBacklog`, `hasSeries`). Check: `TestSummarizeReadsOnlyGraphIngestBacklog` (an unrelated
+  series only at one endpoint; a present zero beside a busy second consumer); mutation `detection` ×2.
+- [x] 7.2 `aggregate.py`: a missing rate, a zero baseline or a missing floor input is unknown, and the other results
+  survive. Check: `test_unavailable_rates_are_unproved_and_other_results_survive`; archive-copy replay; mutation
+  `detection` ×2.
+- [x] 7.3 Histogram lower-bound flags are carried into the comparison, so a censored quantile is unproved. The required
+  hash ticks 300–1800 are checked in all four runs, with a missing tick reported apart from a mismatch. Check:
+  `test_censored_quantiles_are_unproved_not_equal`, `test_stable_hashes_report_missing_ticks_apart_from_mismatches`;
+  mutation `detection` ×2. The regenerated comparison changed one verdict (churn backlog growth: "equal in both
+  pairs").
+- [x] 7.4 The #765 probe judges `indexed_revision` against `target_revision` (a plateau is the watermark flat with work
+  outstanding for at least 10s). Check: `test_warm_restart_judges_the_watermark_not_events` (a flat watermark with
+  rising events; two early advances then a stall); mutation `detection`; rerun on fresh brokers, both arms
+  `progress` (`performance/operations-r2/`).
+- [x] 7.5 Report: hold-2 row (`710812a`), demo broker provenance, the backend-restart screenshot de-duplicated and
+  labelled as an observer timing, and added tests attributed to their PRs (`gates/reconcile.json`).

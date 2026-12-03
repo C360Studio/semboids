@@ -364,14 +364,7 @@ func (s snapshot) sumSeriesWhere(metric string, match map[string]string) float64
 		if smp.name != metric {
 			continue
 		}
-		ok := true
-		for k, v := range match {
-			if smp.labels[k] != v {
-				ok = false
-				break
-			}
-		}
-		if ok {
+		if labelsMatch(smp.labels, match) {
 			total += smp.value
 		}
 	}
@@ -512,17 +505,66 @@ const (
 	entityStateRejectMetric = "semengine_graph_ingest_entity_state_contract_rejections_total"
 )
 
+// series names one family, optionally narrowed to the samples whose labels
+// match exactly; presence and value both read that same selection.
+type series struct {
+	metric string
+	match  map[string]string
+}
+
+// ingestBacklog is graph-ingest's own ENTITY consumer: another stream's or
+// another consumer's backlog must neither satisfy its presence nor add to it.
+var ingestBacklog = series{consumerPendingMetric, map[string]string{"stream": entityStream, "consumer": "graph-ingest-entity-wildcard"}}
+
 var (
-	neededFamilies    = []string{ingestUpdatedMetric, consumerPendingMetric, indexEventsMetric, indexKVMetric}
-	rejectionFamilies = []string{mutationRejectMetric, predicateRejectMetric, entityStateRejectMetric}
+	neededFamilies = []series{{metric: ingestUpdatedMetric}, ingestBacklog,
+		{metric: indexEventsMetric}, {metric: indexKVMetric}}
+	rejectionFamilies = []series{{metric: mutationRejectMetric}, {metric: predicateRejectMetric},
+		{metric: entityStateRejectMetric}}
 )
 
-// missingFamilies returns the families absent from start or end, in the order given.
-func missingFamilies(start, end snapshot, families []string) []string {
+// String renders the selection as it appears in a scrape, e.g. m{k="v"}.
+func (f series) String() string {
+	if len(f.match) == 0 {
+		return f.metric
+	}
+	keys := make([]string, 0, len(f.match))
+	for k := range f.match {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	pairs := make([]string, len(keys))
+	for i, k := range keys {
+		pairs[i] = fmt.Sprintf("%s=%q", k, f.match[k])
+	}
+	return f.metric + "{" + strings.Join(pairs, ",") + "}"
+}
+
+// hasSeries reports whether any sample of f's family matches all of f's labels.
+func (s snapshot) hasSeries(f series) bool {
+	for _, smp := range s.samples {
+		if smp.name == f.metric && labelsMatch(smp.labels, f.match) {
+			return true
+		}
+	}
+	return false
+}
+
+func labelsMatch(labels, match map[string]string) bool {
+	for k, v := range match {
+		if labels[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+// missingFamilies returns the selections absent from start or end, in the order given.
+func missingFamilies(start, end snapshot, families []series) []string {
 	var missing []string
 	for _, f := range families {
-		if !start.has(f) || !end.has(f) {
-			missing = append(missing, f)
+		if !start.hasSeries(f) || !end.hasSeries(f) {
+			missing = append(missing, f.String())
 		}
 	}
 	return missing
@@ -541,8 +583,8 @@ func summarize(cfg config, start, end snapshot, framesDelta int64) windowSummary
 	}
 	perS := func(a, b float64) float64 { return (b - a) / win }
 
-	pendStart := start.sumSeries(consumerPendingMetric, "stream", entityStream)
-	pendEnd := end.sumSeries(consumerPendingMetric, "stream", entityStream)
+	pendStart := start.sumSeriesWhere(ingestBacklog.metric, ingestBacklog.match)
+	pendEnd := end.sumSeriesWhere(ingestBacklog.metric, ingestBacklog.match)
 
 	// graph-index maintenance load. kv_operations_total fans out over
 	// {operation, kv_bucket}; puts are the write pressure #524 targets, and

@@ -1,0 +1,20 @@
+{
+  "archive": "qualification-evidence.tar.gz",
+  "sha256": "7b7d37af2ef1894f0b180929f73595613c1128fffeff8e4977ab567d93ff340f",
+  "bytes": 111238,
+  "included_runs": [
+    "operations/baseline",
+    "operations/target"
+  ],
+  "harness_files": {
+    "aggregate.py": "b0b59eb1960d4b200c5acdf8138dae78df481c32f4c0a9de5466fbd311e92e6f",
+    "analyze.py": "7b1634bbc64d7fbddc428445bc37353b26b238e809b0079b18dc78a329eab5e6",
+    "campaign.py": "0f61df46c3767ec09a73e3111e916059ec1094a577c991efbd7713084562b769",
+    "load.py": "eb20ba23c64cd7f2e604d853263594dea3d076040eb9e708d74bb75b48f52f99",
+    "operations.py": "ad4fd3093b6b1f0924e6008dea94a64b6c4b2a4f9f927e917dbc8f7670b67b84",
+    "pack.py": "352742d276498b0bd9b94e6b2706675eaaa15662a46b5260693b46ea894844f8",
+    "test_load.py": "77e8f32287c37223b7e3337d2407ecb825e9620701323bf2c1187643b44edfa6",
+    "test_review_guards.py": "71f30138b4711f51e5fd3d8b5f2af773748c2a39ba437bdebd658ccd6158d778",
+    "websocket.mjs": "987de6e0362c8ba54dd9c0a02986c200128182225bb41beb3b46ba245ad8f3bc"
+  }
+}

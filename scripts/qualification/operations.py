@@ -36,6 +36,34 @@ def validate_live(rows, graph_state, after_seq, expected_population):
         raise RuntimeError('graph failed to advance')
 
 
+def index_progress_verdict(timeline, stall_seconds=10):
+    """SemEngine #765: judge graph-index's applied watermark, not its event count.
+
+    A plateau is a span where indexed_revision stays flat while target_revision is above it
+    (outstanding work). Events can keep flowing while an earlier pending revision pins the
+    watermark, so event increases alone prove nothing."""
+    rows = [row for row in timeline if 't' in row]
+    if not rows or any(row.get('indexed') is None or row.get('target') is None for row in rows):
+        return dict(verdict='unproved: indexed or target revision missing', longest_plateau_seconds=None)
+    longest, began = 0.0, None
+    for previous, row in zip(rows, rows[1:]):
+        if row['indexed'] <= previous['indexed'] and row['target'] > row['indexed']:
+            began = previous['t'] if began is None else began
+            longest = max(longest, row['t'] - began)
+        else:
+            began = None
+    advanced = rows[-1]['indexed'] - rows[0]['indexed']
+    outstanding = [row['target'] - row['indexed'] for row in rows]
+    if longest >= stall_seconds:
+        verdict = 'plateau with outstanding work'
+    elif advanced > 0:
+        verdict = 'progress'
+    else:
+        verdict = 'unproved: watermark did not move'
+    return dict(verdict=verdict, longest_plateau_seconds=longest, indexed_advanced=advanced,
+                max_outstanding=max(outstanding), final_outstanding=outstanding[-1], stall_seconds=stall_seconds)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--binary', type=Path, required=True)
@@ -51,6 +79,8 @@ def main():
     index_events = load.family(a.substrate, 'graph_index_events_processed_total')
     index_gauges = {name: load.family(a.substrate, 'graph_index_' + name)
                     for name in ('bootstrap_complete', 'readiness', 'lag')}
+    index_gauges.update(indexed=load.family(a.substrate, 'graph_index_indexed_revision'),
+                        target=load.family(a.substrate, 'graph_index_target_revision'))
     a.out.mkdir(parents=True, exist_ok=False)
     cfg = json.loads((a.source / 'configs/flock.json').read_text())
     nats_port, monitor_port, api_port, metrics_port, ws_port = 45222, 49222, 48080, 49090, 48081
@@ -123,12 +153,12 @@ def main():
         finally:
             reader.close()
 
-    def warm_restart_index_timeline(seconds=35):
-        """SemEngine #765: graph-index progress after a warm restart over retained state."""
+    def warm_restart_index_timeline(started, seconds=35):
+        """SemEngine #765: graph-index watermark progress after a warm restart over retained state."""
         timeline = []
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
-            row = {'utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())}
+            row = {'utc': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 't': time.monotonic() - started}
             try:
                 metrics = load.exposition(load.fetch(f'http://127.0.0.1:{metrics_port}/metrics'))
                 row.update(events=load.total(metrics, index_events),
@@ -139,12 +169,10 @@ def main():
             timeline.append(row)
             time.sleep(1)
         load.save(a.out / 'warm-restart-index-timeline.json', timeline)
-        events = [row.get('events') for row in timeline]
-        increases = sum(1 for x, y in zip(events, events[1:]) if x is not None and y is not None and y > x)
-        lags = [row['lag'] for row in timeline if row.get('lag') is not None]
+        verdict = index_progress_verdict(timeline)
         record('warm_restart_index_progress', workload_boids=30, window_seconds=seconds, samples=len(timeline),
-               event_increases=increases, max_lag=max(lags, default=None), final_lag=lags[-1] if lags else None,
-               missing_observations=sum(1 for e in events if e is None), passed=increases >= 2)
+               first_sample_seconds_after_restart=timeline[0]['t'] if timeline else None,
+               **verdict, passed=verdict['verdict'] == 'progress')
 
     try:
         subprocess.run(['docker', 'run', '--rm', '-d', '--name', container,
@@ -156,9 +184,10 @@ def main():
             seq1, tick1 = verify_live('fresh_startup')
             stop(first, 'first_sigterm')
             retained_before = state('before_app_restart')['last_seq']
+            restarted = time.monotonic()
             second = start('app-restart')
             seq2, tick2 = verify_live('retained_application_restart', retained_before)
-            warm_restart_index_timeline()
+            warm_restart_index_timeline(restarted)
             before_broker = state('before_broker_restart')
             before_metrics = load.exposition(load.fetch(f'http://127.0.0.1:{metrics_port}/metrics'))
             before_index = load.total(before_metrics, index_events)

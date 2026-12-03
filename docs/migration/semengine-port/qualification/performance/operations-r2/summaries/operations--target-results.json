@@ -1,0 +1,150 @@
+[
+  {
+    "probe": "fresh_startup",
+    "utc": "2026-12-03T21:17:18Z",
+    "frames": 6,
+    "tick_first": 18,
+    "tick_last": 23,
+    "population": 30,
+    "entity_states": {
+      "messages": 30,
+      "bytes": 66531,
+      "first_seq": 1,
+      "first_ts": "2026-12-03T21:17:17.492082805Z",
+      "last_seq": 30,
+      "last_ts": "2026-12-03T21:17:17.503121972Z",
+      "num_subjects": 30,
+      "consumer_count": 3
+    },
+    "passed": true
+  },
+  {
+    "probe": "first_sigterm",
+    "utc": "2026-12-03T21:17:18Z",
+    "returncode": 0,
+    "seconds": 0.03952950006350875,
+    "forced_kill": false
+  },
+  {
+    "probe": "retained_application_restart",
+    "utc": "2026-12-03T21:17:19Z",
+    "frames": 33,
+    "tick_first": 5,
+    "tick_last": 37,
+    "population": 30,
+    "entity_states": {
+      "messages": 30,
+      "bytes": 97345,
+      "first_seq": 31,
+      "first_ts": "2026-12-03T21:17:19.364311542Z",
+      "last_seq": 60,
+      "last_ts": "2026-12-03T21:17:19.37135525Z",
+      "num_subjects": 30,
+      "consumer_count": 4
+    },
+    "passed": true
+  },
+  {
+    "probe": "warm_restart_index_progress",
+    "utc": "2026-12-03T21:17:55Z",
+    "workload_boids": 30,
+    "window_seconds": 35,
+    "samples": 35,
+    "first_sample_seconds_after_restart": 1.296186292078346,
+    "verdict": "progress",
+    "longest_plateau_seconds": 4.07548304204829,
+    "indexed_advanced": 1050.0,
+    "max_outstanding": 30.0,
+    "final_outstanding": 16.0,
+    "stall_seconds": 10,
+    "passed": true
+  },
+  {
+    "probe": "broker_storage_retained",
+    "utc": "2026-12-03T21:17:55Z",
+    "before": {
+      "messages": 30,
+      "bytes": 135080,
+      "first_seq": 1081,
+      "first_ts": "2026-12-03T21:17:54.365082169Z",
+      "last_seq": 1110,
+      "last_ts": "2026-12-03T21:17:54.384358294Z",
+      "num_subjects": 30,
+      "consumer_count": 4
+    },
+    "after": {
+      "messages": 30,
+      "bytes": 135080,
+      "first_seq": 1081,
+      "first_ts": "2026-12-03T21:17:54.365082169Z",
+      "last_seq": 1110,
+      "last_ts": "2026-12-03T21:17:54.384358294Z",
+      "num_subjects": 30,
+      "consumer_count": 0
+    },
+    "passed": true
+  },
+  {
+    "probe": "broker_reconnect",
+    "utc": "2026-12-03T21:17:57Z",
+    "frames": 10,
+    "tick_first": 1168,
+    "tick_last": 1177,
+    "population": 30,
+    "entity_states": {
+      "messages": 30,
+      "bytes": 138512,
+      "first_seq": 1111,
+      "first_ts": "2026-12-03T21:17:57.363677087Z",
+      "last_seq": 1140,
+      "last_ts": "2026-12-03T21:17:57.371089587Z",
+      "num_subjects": 30,
+      "consumer_count": 0
+    },
+    "passed": true
+  },
+  {
+    "probe": "index_reconnect_progress",
+    "utc": "2026-12-03T21:18:09Z",
+    "after_reconnect": 1118.0,
+    "subsequent": 1140.0,
+    "passed": true
+  },
+  {
+    "probe": "restart_sigterm",
+    "utc": "2026-12-03T21:18:09Z",
+    "returncode": 0,
+    "seconds": 0.07229370903223753,
+    "forced_kill": false
+  },
+  {
+    "probe": "startup_cancellation_signal",
+    "utc": "2026-12-03T21:18:09Z",
+    "process_alive": true,
+    "accepted_peer": "('127.0.0.1', 62659)",
+    "passed": true
+  },
+  {
+    "probe": "cancellation_during_stalled_nats",
+    "utc": "2026-12-03T21:18:09Z",
+    "returncode": 1,
+    "seconds": 0.0015422920696437359,
+    "forced_kill": false
+  },
+  {
+    "probe": "occupied_listeners",
+    "utc": "2026-12-03T21:18:09Z",
+    "ipv4": "('0.0.0.0', 48080)",
+    "ipv6": "('::', 48080, 0, 0)",
+    "ipv6_only": 1
+  },
+  {
+    "probe": "failed_startup_port_conflict",
+    "utc": "2026-12-03T21:18:09Z",
+    "returncode": 1,
+    "seconds": 0.07645579194650054,
+    "passed": true,
+    "explicit_bind_error": true,
+    "forced_kill": false
+  }
+]

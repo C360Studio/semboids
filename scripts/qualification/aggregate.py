@@ -9,14 +9,31 @@ import load
 # qualify-semengine-alpha11 D5: lower throughput is worse, higher latency or backlog growth is worse.
 MEASURES = {'committed_writes_per_s': 'higher', 'accepted_per_s': 'higher', 'backlog_growth_per_s': 'lower',
             'e2e_p50_seconds': 'lower', 'e2e_p99_seconds': 'lower'}
+# Stable boid-state hashes every run must carry (#20 floor: ticks 300…1800).
+REQUIRED_HASH_TICKS = [str(tick) for tick in range(300, 1801, 300)]
+
+
+def ratio(baseline, target):
+    """target/baseline; None (unknown) when either side is missing or the baseline is zero."""
+    if baseline is None or target is None or baseline == 0:
+        return None
+    return target / baseline
 
 
 def direction(measure, baseline_runs, target_runs):
-    """Both paired ratios and their directions; 'both new worse than both old' only on separated ranges."""
+    """Both paired ratios and their directions; 'both new worse than both old' only on separated ranges.
+
+    A missing value or a quantile censored at the histogram's top finite bucket (a lower bound,
+    not a measurement) leaves the measure unproved; it never reads as equal."""
     a = [run[measure] for run in baseline_runs]
     b = [run[measure] for run in target_runs]
+    censored = [run['run'] for run in [*baseline_runs, *target_runs] if run.get(measure + '_lower_bound')]
+    ratios = [ratio(x, y) for x, y in zip(a, b)]
     if None in a or None in b:
-        return dict(baseline=a, target=b, ratios=None, verdict='unproved: missing observation')
+        return dict(baseline=a, target=b, ratios=ratios, verdict='unproved: missing observation')
+    if censored:
+        return dict(baseline=a, target=b, ratios=None, censored_runs=censored,
+                    verdict='unproved: quantile above the top histogram bucket (lower bound only)')
     better = MEASURES[measure]
     worse = (lambda x, y: x < y) if better == 'higher' else (lambda x, y: x > y)
     pair_worse = [worse(y, x) for x, y in zip(a, b)]
@@ -29,16 +46,34 @@ def direction(measure, baseline_runs, target_runs):
         verdict = 'both pairs worsened (ranges overlap)'
     elif all(pair_better):
         verdict = 'both pairs improved (ranges overlap)'
+    elif not any(pair_worse) and not any(pair_better):
+        verdict = 'equal in both pairs'
     else:
         verdict = 'no repeatable direction'
-    return dict(baseline=a, target=b, better=better,
-                ratios=[y / x if x else None for x, y in zip(a, b)],
+    return dict(baseline=a, target=b, better=better, ratios=ratios,
                 pair_directions=['worse' if w else 'better' if bt else 'equal' for w, bt in zip(pair_worse, pair_better)],
                 verdict=verdict)
 
 
 def quantile_seconds(value):
     return None if value is None else value['seconds']
+
+
+def quantile_lower_bound(value):
+    return None if value is None else value['lower_bound']
+
+
+def stable_hashes(hashes):
+    """Required ticks in every run: a missing tick is reported apart from a mismatch."""
+    missing = {run: [tick for tick in REQUIRED_HASH_TICKS if tick not in values]
+               for run, values in hashes.items()}
+    missing = {run: ticks for run, ticks in missing.items() if ticks}
+    present = [tick for tick in REQUIRED_HASH_TICKS if all(tick in values for values in hashes.values())]
+    mismatches = [tick for tick in present if len({values[tick] for values in hashes.values()}) != 1]
+    verdict = ('mismatch' if mismatches else 'unproved: missing tick' if missing or len(hashes) != 4
+               else 'identical')
+    return dict(required_ticks=REQUIRED_HASH_TICKS, runs=sorted(hashes), missing_ticks=missing,
+                mismatches=mismatches, verdict=verdict, per_run_hashes=hashes)
 
 
 def aggregate(root):
@@ -75,15 +110,19 @@ def aggregate(root):
                               ack_pending_start=summary['backlog_start']['ack_pending'],
                               ack_pending_end=summary['backlog_end']['ack_pending'],
                               population_start=summary['population_start'], population_end=summary['population_end'],
-                              population_min=min(populations), population_max=max(populations),
+                              population_min=min(populations, default=None),
+                              population_max=max(populations, default=None),
                               physics_fps=summary['physics_egress_fps'],
-                              frame_max_gap_ms=1000*summary['max_frame_gap_seconds'],
+                              frame_max_gap_ms=(None if summary['max_frame_gap_seconds'] is None
+                                                else 1000*summary['max_frame_gap_seconds']),
                               missing_nats_ticks=summary['missing_egress_ticks'],
                               snapshot_drops=summary['deltas']['snapshot_offer_drops'],
                               spawned=summary['deltas']['spawn_creates'], culled=summary['deltas']['cull_observations'],
                               e2e_p50=summary['e2e_p50'], e2e_p99=summary['e2e_p99'],
                               e2e_p50_seconds=quantile_seconds(summary['e2e_p50']),
                               e2e_p99_seconds=quantile_seconds(summary['e2e_p99']),
+                              e2e_p50_seconds_lower_bound=quantile_lower_bound(summary['e2e_p50']),
+                              e2e_p99_seconds_lower_bound=quantile_lower_bound(summary['e2e_p99']),
                               backlog_growth_per_s=summary['backlog_growth_per_s'],
                               missing_families=summary['missing_families'],
                               reclaim_failures=summary['deltas']['reclaim_failures'],
@@ -108,31 +147,34 @@ def aggregate(root):
                     hashes[name] = checks['physics_hashes']
             baseline, target = pair
             pairs.append(dict(profile=profile, ordinal=ordinal,
-                              target_over_baseline_commit_rate=target['committed_writes_per_s']/baseline['committed_writes_per_s'],
-                              target_over_baseline_offered_rate=target['offered_per_s']/baseline['offered_per_s'],
+                              target_over_baseline_commit_rate=ratio(baseline['committed_writes_per_s'],
+                                                                     target['committed_writes_per_s']),
+                              target_over_baseline_offered_rate=ratio(baseline['offered_per_s'], target['offered_per_s']),
                               interpretation='descriptive only; two repetitions, differing observed demand in churn'))
-    common = sorted(set.intersection(*(set(values) for values in hashes.values())), key=int)
-    mismatches = [tick for tick in common if len({values[tick] for values in hashes.values()}) != 1]
     directions = {profile: {measure: direction(measure, arms['baseline'], arms['target']) for measure in MEASURES}
                   for profile, arms in by_profile.items()}
     floors = {run['run']: hard_floors(run) for run in runs if run['run'].startswith('target-')}
     return dict(selected_runs=[run['run'] for run in runs], runs=runs, pairs=pairs, directions=directions,
                 target_hard_floors=floors, cold_starts=cold_starts(root),
-                stable_seeded_hash_comparison=dict(common_ticks=common, mismatches=mismatches,
-                                                  per_run_hashes=hashes),
+                stable_seeded_hash_comparison=stable_hashes(hashes),
                 qualification='steady state is fresh-store post-readiness; cold starts are separate startup evidence')
 
 
+def known(test, *values):
+    """test(*values), or None (unproved) when any input observation is missing."""
+    return None if any(value is None for value in values) else test(*values)
+
+
 def hard_floors(run):
-    """D5 hard floors on a target run; None means the observation is missing (unproved)."""
-    checks = {'physics_fps_at_least_29_5': run['physics_fps'] >= 29.5,
-              'zero_missed_nats_ticks': run['missing_nats_ticks'] == 0,
-              'websocket_deficit_at_most_15': run['ws_missing_ticks'] <= 15}
+    """D5 hard floors on a target run; None means an input observation is missing (unproved)."""
+    checks = {'physics_fps_at_least_29_5': known(lambda fps: fps >= 29.5, run['physics_fps']),
+              'zero_missed_nats_ticks': known(lambda n: n == 0, run['missing_nats_ticks']),
+              'websocket_deficit_at_most_15': known(lambda n: n <= 15, run['ws_missing_ticks'])}
     if '-churn-' in run['run']:
         offered = run['offered_per_s']
-        checks['committed_within_5pct_of_offered'] = (None if offered is None else
-                                                      abs(run['committed_writes_per_s'] - offered) <= 0.05 * offered)
-        checks['end_backlog_under_1s_of_offered'] = None if offered is None else run['outstanding_end'] < offered
+        checks['committed_within_5pct_of_offered'] = known(lambda c, o: abs(c - o) <= 0.05 * o,
+                                                           run['committed_writes_per_s'], offered)
+        checks['end_backlog_under_1s_of_offered'] = known(lambda e, o: e < o, run['outstanding_end'], offered)
     return checks
 
 

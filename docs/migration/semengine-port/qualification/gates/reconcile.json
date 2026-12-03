@@ -175,7 +175,471 @@
    "TestToggleRefusals",
    "TestToggleRefusals/apply_refused",
    "TestToggleRefusals/rules_not_loaded"
-  ]
+  ],
+  "added_attribution": {
+   "TestAgentSetupParity": {
+    "commit": "ab4e0fb",
+    "prs": [
+     "#14",
+     "#15"
+    ],
+    "subject": "hore(harness): adopt ateam v0.4.1, .tools/bin shim, and Merge check gate (#14) (#15)"
+   },
+   "TestAgentSetupParitySensitivity": {
+    "commit": "ab4e0fb",
+    "prs": [
+     "#14",
+     "#15"
+    ],
+    "subject": "hore(harness): adopt ateam v0.4.1, .tools/bin shim, and Merge check gate (#14) (#15)"
+   },
+   "TestAteamShimResolution": {
+    "commit": "ab4e0fb",
+    "prs": [
+     "#14",
+     "#15"
+    ],
+    "subject": "hore(harness): adopt ateam v0.4.1, .tools/bin shim, and Merge check gate (#14) (#15)"
+   },
+   "TestBindRuleControl": {
+    "commit": "fab0244",
+    "prs": [
+     "#29",
+     "#54"
+    ],
+    "subject": "ort: zone steering on SemEngine's rule processor (#29) (#54)"
+   },
+   "TestBoidWorkflowHasNoExpiredPhase": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestBridgeInitialSyncOfAnEmptyGraphCarriesAnEmptyMap": {
+    "commit": "6ba49b1",
+    "prs": [
+     "#27",
+     "#51"
+    ],
+    "subject": "ort: flock communities on SemEngine (#27) (#51)"
+   },
+   "TestBridgeSendsFlocksOnSyncAndOnChange": {
+    "commit": "6ba49b1",
+    "prs": [
+     "#27",
+     "#51"
+    ],
+    "subject": "ort: flock communities on SemEngine (#27) (#51)"
+   },
+   "TestCIWorkflowGate": {
+    "commit": "ab4e0fb",
+    "prs": [
+     "#14",
+     "#15"
+    ],
+    "subject": "hore(harness): adopt ateam v0.4.1, .tools/bin shim, and Merge check gate (#14) (#15)"
+   },
+   "TestCloseNATSLogsNATSAndCause": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestComponentCeilingConfig": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestComponentHealthAndDataFlowReportMeasuredRate": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestComponentSpawnBoidsCountsRefused": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestComponentTickLoopRecordsLivePopulation": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestConcurrentTogglesOfTwoKindsBothLand": {
+    "commit": "fab0244",
+    "prs": [
+     "#29",
+     "#54"
+    ],
+    "subject": "ort: zone steering on SemEngine's rule processor (#29) (#54)"
+   },
+   "TestDeclaredPortsCoverFenceSubjects": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestEarlyExitReleasesTheProfilerPort": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestExitCodeStopsCallerOnInvalidWindow": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestFactoryGivesTheSimTheHostsManager": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestFenceMetricsFollowTheReadOutcome": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestFenceMetricsOnMarkerPublishFailure": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestFenceReclaimFencesThenPublishesMarker": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestFenceReclaimHoldsOnMarkerPublishError": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestForeignKeyCannotDriveTheLocalLifetime": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestGraphViewsKeepALostViewWithoutReplacingIt": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestGraphViewsRetryAWatchThatFailsToOpen": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestGraphViewsStopJoinsARunningView": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestGraphViewsUnpublishAViewWhoseWatchFailedToOpen": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestGroupFlocks": {
+    "commit": "6ba49b1",
+    "prs": [
+     "#27",
+     "#51"
+    ],
+    "subject": "ort: flock communities on SemEngine (#27) (#51)"
+   },
+   "TestGroupFlocksMatchesReferenceModel": {
+    "commit": "6ba49b1",
+    "prs": [
+     "#27",
+     "#51"
+    ],
+    "subject": "ort: flock communities on SemEngine (#27) (#51)"
+   },
+   "TestImageIsDigestPinned": {
+    "commit": "448da48",
+    "prs": [
+     "#39"
+    ],
+    "subject": "est(natsfixture): consumer-owned NATS test fixture replacing NewTestClient (#39)"
+   },
+   "TestKeyOpensOnlyAfterDeleteAndWatchDelete": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestMergeCheckWorkflow": {
+    "commit": "ab4e0fb",
+    "prs": [
+     "#14",
+     "#15"
+    ],
+    "subject": "hore(harness): adopt ateam v0.4.1, .tools/bin shim, and Merge check gate (#14) (#15)"
+   },
+   "TestNewComponentRefusalReturnsANilComponent": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestNonpositiveTargetIsNeverValid": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestPhysicsMetricsExportTicks": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestPollReclaimsReleasesOnlyWhenReached": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestPopulationCeilingHistories": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestPopulationCeilingTrimsWaves": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestPublisherClosedKeyHoldsALaterBoidUntilOpened": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestPublisherFenceHidesOnlyTheCulledBoid": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestPublisherFenceHonoursContext": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestPublisherFenceWaitsForInFlightBatchAndExcludesQueued": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestPublisherFencedBoidGetsNoNeighborClear": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestReclaimGaugeTracksQueueUnderInterleaving": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestRegisterDeclaresTheBinaryPayloadSet": {
+    "commit": "5631793",
+    "prs": [
+     "#42"
+    ],
+    "subject": "efactor(payloads): register payloads per package and retire payloadbuiltins (#42)"
+   },
+   "TestRegisterWithControlsRegistersTheFlow": {
+    "commit": "fab0244",
+    "prs": [
+     "#29",
+     "#54"
+    ],
+    "subject": "ort: zone steering on SemEngine's rule processor (#29) (#54)"
+   },
+   "TestRepeatedCulledUpdatesAreOneReclaimPerLifetime": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestRetainedCullDoesNotHideASpawnReusingItsID": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestShippedFlowConfigPassesTheStrictDecoders": {
+    "commit": "a4d96a7",
+    "prs": [
+     "#25",
+     "#49"
+    ],
+    "subject": "ort: configuration for SemEngine's strict decoders (#25) (#49)"
+   },
+   "TestSpawnResponseReportsRequestedAdmittedRefused": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestSpawnsWaitForTheCullWatchersReplay": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestStaleDeleteCompletionCannotEndTheNextLifetime": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestSuccessorCreateFailsOnAlreadyManaged": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestSummarizeRequiresSimTicksAndEgressFrames": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestTickMeterCountsDroppedTicks": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestTickMeterIgnoresStartupDelay": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestTickMeterRateAndHealth": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestTickMeterWindowScalesWithPeriod": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestToggleRefusals": {
+    "commit": "fab0244",
+    "prs": [
+     "#29",
+     "#54"
+    ],
+    "subject": "ort: zone steering on SemEngine's rule processor (#29) (#54)"
+   }
+  },
+  "removed_attribution": {
+   "TestLPALibraryOnDisjointCliques": "caba006 (#24, PR #47)",
+   "TestBridgeCommunityInversion": "6ba49b1 (#27, PR #51)",
+   "TestDecodeCommunity": "6ba49b1 (#27, PR #51)",
+   "TestCommunityDataRemainsOptional": "6ba49b1 (#27, PR #51)",
+   "TestDebugDumpOutgoingIndex": "6ba49b1 (#27, PR #51)",
+   "TestLPADistinguishesDisjointFlocks": "6ba49b1 (#27, PR #51)"
+  }
  },
  "integration": {
   "floor_passes": 221,
@@ -371,6 +835,532 @@
    "TestToggleRefusals/apply_refused",
    "TestToggleRefusals/rules_not_loaded",
    "TestZoneRuleToggleThroughTheAPI"
-  ]
- }
+  ],
+  "added_attribution": {
+   "TestAgentSetupParity": {
+    "commit": "ab4e0fb",
+    "prs": [
+     "#14",
+     "#15"
+    ],
+    "subject": "hore(harness): adopt ateam v0.4.1, .tools/bin shim, and Merge check gate (#14) (#15)"
+   },
+   "TestAgentSetupParitySensitivity": {
+    "commit": "ab4e0fb",
+    "prs": [
+     "#14",
+     "#15"
+    ],
+    "subject": "hore(harness): adopt ateam v0.4.1, .tools/bin shim, and Merge check gate (#14) (#15)"
+   },
+   "TestAteamShimResolution": {
+    "commit": "ab4e0fb",
+    "prs": [
+     "#14",
+     "#15"
+    ],
+    "subject": "hore(harness): adopt ateam v0.4.1, .tools/bin shim, and Merge check gate (#14) (#15)"
+   },
+   "TestBindRuleControl": {
+    "commit": "fab0244",
+    "prs": [
+     "#29",
+     "#54"
+    ],
+    "subject": "ort: zone steering on SemEngine's rule processor (#29) (#54)"
+   },
+   "TestBoidWorkflowHasNoExpiredPhase": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestBridgeInitialSyncOfAnEmptyGraphCarriesAnEmptyMap": {
+    "commit": "6ba49b1",
+    "prs": [
+     "#27",
+     "#51"
+    ],
+    "subject": "ort: flock communities on SemEngine (#27) (#51)"
+   },
+   "TestBridgeSendsFlocksOnSyncAndOnChange": {
+    "commit": "6ba49b1",
+    "prs": [
+     "#27",
+     "#51"
+    ],
+    "subject": "ort: flock communities on SemEngine (#27) (#51)"
+   },
+   "TestBuiltBinaryExitsThreeOnInvalidWindow": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestCIWorkflowGate": {
+    "commit": "ab4e0fb",
+    "prs": [
+     "#14",
+     "#15"
+    ],
+    "subject": "hore(harness): adopt ateam v0.4.1, .tools/bin shim, and Merge check gate (#14) (#15)"
+   },
+   "TestCloseNATSLogsNATSAndCause": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestComponentCeilingConfig": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestComponentHealthAndDataFlowReportMeasuredRate": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestComponentSpawnBoidsCountsRefused": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestComponentTickLoopRecordsLivePopulation": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestConcurrentTogglesOfTwoKindsBothLand": {
+    "commit": "fab0244",
+    "prs": [
+     "#29",
+     "#54"
+    ],
+    "subject": "ort: zone steering on SemEngine's rule processor (#29) (#54)"
+   },
+   "TestDeclaredPortsCoverFenceSubjects": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestEarlyExitReleasesTheProfilerPort": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestExitCodeStopsCallerOnInvalidWindow": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestFactoryGivesTheSimTheHostsManager": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestFenceMetricsFollowTheReadOutcome": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestFenceMetricsOnMarkerPublishFailure": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestFenceReclaimFencesThenPublishesMarker": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestFenceReclaimHoldsOnMarkerPublishError": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestFlocksFromGraphIngestOutput": {
+    "commit": "6ba49b1",
+    "prs": [
+     "#27",
+     "#51"
+    ],
+    "subject": "ort: flock communities on SemEngine (#27) (#51)"
+   },
+   "TestForeignKeyCannotDriveTheLocalLifetime": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestGraphViewsKeepALostViewWithoutReplacingIt": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestGraphViewsRetryAWatchThatFailsToOpen": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestGraphViewsStopJoinsARunningView": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestGraphViewsUnpublishAViewWhoseWatchFailedToOpen": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestGroupFlocks": {
+    "commit": "6ba49b1",
+    "prs": [
+     "#27",
+     "#51"
+    ],
+    "subject": "ort: flock communities on SemEngine (#27) (#51)"
+   },
+   "TestGroupFlocksMatchesReferenceModel": {
+    "commit": "6ba49b1",
+    "prs": [
+     "#27",
+     "#51"
+    ],
+    "subject": "ort: flock communities on SemEngine (#27) (#51)"
+   },
+   "TestImageIsDigestPinned": {
+    "commit": "448da48",
+    "prs": [
+     "#39"
+    ],
+    "subject": "est(natsfixture): consumer-owned NATS test fixture replacing NewTestClient (#39)"
+   },
+   "TestKeyOpensOnlyAfterDeleteAndWatchDelete": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestMergeCheckWorkflow": {
+    "commit": "ab4e0fb",
+    "prs": [
+     "#14",
+     "#15"
+    ],
+    "subject": "hore(harness): adopt ateam v0.4.1, .tools/bin shim, and Merge check gate (#14) (#15)"
+   },
+   "TestNeighborReconcileIsScopedToTheSnapshotSource": {
+    "commit": "2a188e6",
+    "prs": [
+     "#26",
+     "#50"
+    ],
+    "subject": "ort: neighbor reconcile under SemEngine's source-scoped replacement (#26) (#50)"
+   },
+   "TestNewComponentRefusalReturnsANilComponent": {
+    "commit": "caba006",
+    "prs": [
+     "#24",
+     "#47"
+    ],
+    "subject": "ort: atomic go.mod swap to SemEngine alpha.10 and composition-root rewrite (#24) (#47)"
+   },
+   "TestNewServesJetStreamAndBoundedStreams": {
+    "commit": "448da48",
+    "prs": [
+     "#39"
+    ],
+    "subject": "est(natsfixture): consumer-owned NATS test fixture replacing NewTestClient (#39)"
+   },
+   "TestNonpositiveTargetIsNeverValid": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestPhysicsMetricsExportTicks": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestPollReclaimsReleasesOnlyWhenReached": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestPopulationCeilingHistories": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestPopulationCeilingTrimsWaves": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestPublisherClosedKeyHoldsALaterBoidUntilOpened": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestPublisherFenceHidesOnlyTheCulledBoid": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestPublisherFenceHonoursContext": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestPublisherFenceWaitsForInFlightBatchAndExcludesQueued": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestPublisherFencedBoidGetsNoNeighborClear": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestReclaimGaugeTracksQueueUnderInterleaving": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestReclaimedBoidRejectsDelayedPreCullSnapshot": {
+    "commit": "1fbc86a",
+    "prs": [
+     "#12"
+    ],
+    "subject": "dapt SemBoids to shared SemStreams pin; hold workload qualification (#12)"
+   },
+   "TestRegisterDeclaresTheBinaryPayloadSet": {
+    "commit": "5631793",
+    "prs": [
+     "#42"
+    ],
+    "subject": "efactor(payloads): register payloads per package and retire payloadbuiltins (#42)"
+   },
+   "TestRegisterWithControlsRegistersTheFlow": {
+    "commit": "fab0244",
+    "prs": [
+     "#29",
+     "#54"
+    ],
+    "subject": "ort: zone steering on SemEngine's rule processor (#29) (#54)"
+   },
+   "TestRepeatedCulledUpdatesAreOneReclaimPerLifetime": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestRetainedCullDoesNotHideASpawnReusingItsID": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestReusedBoidIDWaitsForItsPredecessorsDelete": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestShippedFlowConfigPassesTheStrictDecoders": {
+    "commit": "a4d96a7",
+    "prs": [
+     "#25",
+     "#49"
+    ],
+    "subject": "ort: configuration for SemEngine's strict decoders (#25) (#49)"
+   },
+   "TestShippedZoneRulesSteerEveryFamily": {
+    "commit": "fab0244",
+    "prs": [
+     "#29",
+     "#54"
+    ],
+    "subject": "ort: zone steering on SemEngine's rule processor (#29) (#54)"
+   },
+   "TestSpawnResponseReportsRequestedAdmittedRefused": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestSpawnsWaitForTheCullWatchersReplay": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestStaleDeleteCompletionCannotEndTheNextLifetime": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestSuccessorCreateFailsOnAlreadyManaged": {
+    "commit": "84eb826",
+    "prs": [
+     "#37",
+     "#52"
+    ],
+    "subject": "eat(sim): app-owned cull fence so a pre-cull snapshot cannot recreate a boid (#37) (#52)"
+   },
+   "TestSummarizeRequiresSimTicksAndEgressFrames": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestTickMeterCountsDroppedTicks": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestTickMeterIgnoresStartupDelay": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestTickMeterRateAndHealth": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestTickMeterWindowScalesWithPeriod": {
+    "commit": "aa9ba4e",
+    "prs": [
+     "#40"
+    ],
+    "subject": "ix(sim): measure missed ticks, keep the sweep's verdict, finish or remove two bounds (#40)"
+   },
+   "TestToggleRefusals": {
+    "commit": "fab0244",
+    "prs": [
+     "#29",
+     "#54"
+    ],
+    "subject": "ort: zone steering on SemEngine's rule processor (#29) (#54)"
+   },
+   "TestZoneRuleToggleThroughTheAPI": {
+    "commit": "fab0244",
+    "prs": [
+     "#29",
+     "#54"
+    ],
+    "subject": "ort: zone steering on SemEngine's rule processor (#29) (#54)"
+   }
+  },
+  "removed_attribution": {
+   "TestLPALibraryOnDisjointCliques": "caba006 (#24, PR #47)",
+   "TestBridgeCommunityInversion": "6ba49b1 (#27, PR #51)",
+   "TestDecodeCommunity": "6ba49b1 (#27, PR #51)",
+   "TestCommunityDataRemainsOptional": "6ba49b1 (#27, PR #51)",
+   "TestDebugDumpOutgoingIndex": "6ba49b1 (#27, PR #51)",
+   "TestLPADistinguishesDisjointFlocks": "6ba49b1 (#27, PR #51)"
+  }
+ },
+ "attribution_method": "first commit whose diff adds or removes `func <TopLevelTest>(` (git log -S, reverse, up to 84eb826); subtests inherit their parent; PRs from the commit subject's (#N) references"
 }

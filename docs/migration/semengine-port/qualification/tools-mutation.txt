@@ -17,3 +17,20 @@ Python (cp of scripts/qualification + internal/natstest/nats-image to /tmp, one 
   missing: missing_families uses `and` (absent from one scrape not reported)
            FAIL test_semengine_families_read_positive_samples -> detection
 A first attempt ran the copies under `python3 -I`, which cannot import sibling modules: invalid (import errors), rerun without -I.
+
+Review round 1 fixes (2026-12-03):
+Go (scripts/ateam mutate; cmd/sweep/main.go unchanged before and after):
+  stream-only: backlog summed by stream="ENTITY" alone (any consumer)
+    verdict: detection (TestSummarizeReadsOnlyGraphIngestBacklog, "busy second consumer")
+  family-presence: hasSeries ignores labels (any sample of the family satisfies presence)
+    verdict: detection (TestSummarizeReadsOnlyGraphIngestBacklog, "unrelated series only")
+Python (copies under /tmp; real aggregate.py and operations.py SHA-256 OK after; unmutated: 17 tests OK):
+  censored: censored-quantile branch disabled       -> FAIL test_censored_quantiles_are_unproved_not_equal: detection
+  hashes:   missing ticks dropped                    -> FAIL test_stable_hashes_report_missing_ticks_apart_from_mismatches: detection
+  plateau:  plateau judged on events, not watermark  -> FAIL test_warm_restart_judges_the_watermark_not_events: detection
+  floors:   missing inputs coerced to 0              -> FAIL test_unavailable_rates_are_unproved_and_other_results_survive: detection
+  zero:     zero-baseline guard removed              -> ERROR (ZeroDivisionError) in the same test: detection
+Archive replay (copy of the campaign): target-churn-1 committed rate set to null and target-stable-2 tick 900 removed:
+  churn committed verdict "unproved: missing observation"; churn p50 still "both new better than both old (separated)";
+  target-churn-1 committed_within_5pct_of_offered None, other floors True; pair commit ratio None;
+  stable hashes "unproved: missing tick" {target-stable-2: [900]}, mismatches [].
