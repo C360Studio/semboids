@@ -2,10 +2,11 @@
 
 ### Requirement: SemEngine migration requires separate consumer admission
 
-The frozen-pin baseline SHALL use SemStreams exclusively, and the SemEngine port branch SHALL use SemEngine
-exclusively: no commit on it SHALL import both modules. A SemEngine contract SHALL explicitly admit the required
-graph, relationship, rule, lifecycle, clustering, transport and host capabilities with owners, provenance, closure,
-side effects and proving workload before `main` is cut over. Simulation semantics SHALL remain in SemBoids.
+No commit SHALL import both SemStreams and SemEngine. The frozen-pin baseline and the port branch's commits before
+the atomic swap SHALL use SemStreams only; the swap commit and every later port-branch commit SHALL use SemEngine
+only. A SemEngine contract SHALL admit the graph, relationship, rule, lifecycle, clustering, transport and host
+capabilities with owners, provenance, closure, side effects and proving workload before `main` is cut over.
+Simulation semantics SHALL remain in SemBoids.
 
 #### Scenario: SemSource's SemEngine workload qualifies
 
@@ -14,11 +15,12 @@ side effects and proving workload before `main` is cut over. Simulation semantic
 - **THEN** its additional rule/lifecycle/clustering/browser contracts still require separate qualification
 - **AND** `main` remains on its frozen SemStreams reference until that work completes
 
-#### Scenario: The port branch builds against one substrate
+#### Scenario: Each port-branch commit builds against one substrate
 
-- **GIVEN** the SemEngine port branch at any commit
+- **GIVEN** any commit on the SemEngine port branch, the SemStreams-only base cut from `main` included
 - **WHEN** its package dependencies are listed with every build tag the repository uses
-- **THEN** no `github.com/c360studio/semstreams` package appears
+- **THEN** they name SemStreams packages or SemEngine packages, never both
+- **AND** from the atomic swap commit on, no `github.com/c360studio/semstreams` package appears
 
 ## ADDED Requirements
 
