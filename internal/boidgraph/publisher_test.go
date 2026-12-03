@@ -192,6 +192,7 @@ func TestPublisherDropsWhenStalled(t *testing.T) {
 	close(stream.block) // unblock for clean shutdown
 }
 
+// spec: graph-snapshots / Neighbor sets replace on each snapshot
 func TestPublisherClearsEmptiedNeighborSets(t *testing.T) {
 	stream := &fakeStream{}
 	reconciler := &fakeReconciler{}
@@ -214,6 +215,43 @@ func TestPublisherClearsEmptiedNeighborSets(t *testing.T) {
 	if req.Contract != NeighborContractName || req.Group != NeighborGroup ||
 		req.EntityID != "c360.semboids.sim.flock.boid.0" || len(req.Desired) != 0 {
 		t.Fatalf("reconcile request = %+v", req)
+	}
+
+	// SemEngine clears only the named source's statements, so the clear must
+	// name the source boid 0's published edges carry: the literal oracle
+	// "semboids-sim", checked on the clear, the envelope and the edge itself.
+	const wantSource = "semboids-sim"
+	if req.Metadata.Source != wantSource {
+		t.Fatalf("clear source = %q, want %q", req.Metadata.Source, wantSource)
+	}
+	var wire struct {
+		Meta    map[string]any `json:"meta"`
+		Payload Entity         `json:"payload"`
+	}
+	stream.mu.Lock()
+	first := stream.payloads[0]
+	stream.mu.Unlock()
+	if err := json.Unmarshal(first, &wire); err != nil {
+		t.Fatalf("decode first publish: %v", err)
+	}
+	if wire.Payload.Boid.ID != 0 {
+		t.Fatalf("first publish is boid %d, want boid 0", wire.Payload.Boid.ID)
+	}
+	if got := wire.Meta["source"]; got != wantSource {
+		t.Fatalf("envelope source = %v, want %q", got, wantSource)
+	}
+	edges := 0
+	for _, tr := range wire.Payload.Triples() {
+		if tr.Predicate != NeighborPredicate {
+			continue
+		}
+		edges++
+		if tr.Source != wantSource {
+			t.Fatalf("edge source = %q, want %q", tr.Source, wantSource)
+		}
+	}
+	if edges != 1 {
+		t.Fatalf("boid 0 published %d neighbor edges, want 1", edges)
 	}
 }
 
