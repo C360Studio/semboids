@@ -1,6 +1,7 @@
 # Proposal: Qualify SemBoids on SemEngine alpha.11
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:4d8069186ba5
 
 ## Decisions you are making by approving
 

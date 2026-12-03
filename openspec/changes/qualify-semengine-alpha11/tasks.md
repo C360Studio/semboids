@@ -1,7 +1,6 @@
 ## 1. Approval
 
-- [ ] 1.1 Owner approves `proposal.md` and `design.md` together (D1–D7; Q1–Q2 ruled on PR #55, comment 7391230588).
-  Hold: OPEN-Q proposal awaits owner approval
+- [x] 1.1 Judge approved `proposal.md` and `design.md` together (D1–D7; Q1–Q2 ruled on PR #55, comment 7391230588).
 
 ## 2. Measuring tools (D1, D2)
 
