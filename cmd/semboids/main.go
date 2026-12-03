@@ -325,8 +325,6 @@ func connectToNATS(ctx context.Context, cfg *config.Config, registry *metric.Met
 	natsURLs := "nats://localhost:4222"
 	if envURL := os.Getenv("SEMBOIDS_NATS_URLS"); envURL != "" {
 		natsURLs = envURL
-	} else if envURL := os.Getenv("SEMSTREAMS_NATS_URLS"); envURL != "" {
-		natsURLs = envURL
 	} else if len(cfg.NATS.URLs) > 0 {
 		natsURLs = strings.Join(cfg.NATS.URLs, ",")
 	}

@@ -130,7 +130,7 @@ func (s *Service) rules() (ruleReconfigurer, error) {
 	if r := s.controls.ruleControl(); r != nil {
 		return r, nil
 	}
-	return nil, fmt.Errorf("rule processor not available")
+	return nil, fmt.Errorf("zone rules are unavailable on this substrate")
 }
 
 func (s *Service) clearer() modifierClearer { return s.controls.simControl() }

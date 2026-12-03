@@ -47,7 +47,6 @@ import (
 // semantics alone.
 // spec: graph-snapshots / Neighbor sets replace on each snapshot
 func TestNeighborEmptyGate(t *testing.T) {
-	t.Skip("port: SemEngine refuses a neighbor reconcile with no Metadata.Source; restored by #26")
 	nc := natstest.New(t)
 	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
@@ -236,6 +235,7 @@ func TestNeighborEmptyGate(t *testing.T) {
 		Contract: boidgraph.NeighborContractName,
 		Group:    boidgraph.NeighborGroup,
 		EntityID: boid0,
+		Metadata: projection.MutationMetadata{Source: boidgraph.SnapshotSource},
 	}
 	receipt, err := mutations.Reconcile(ctx, clearReq)
 	if err != nil {

@@ -94,8 +94,8 @@
           "inputs": [
             {
               "name": "steering",
-              "required": true,
-              "description": "Rule-driven steering modifiers",
+              "required": false,
+              "description": "Rule-driven steering modifiers (not required while the rule processor is off, until #29)",
               "config": {
                 "kind": "nats",
                 "subject": "boids.steering"
@@ -120,7 +120,7 @@
                 "kind": "nats-request",
                 "subject": "graph.mutation.>",
                 "interface": {
-                  "type": "semstreams.graph.mutation",
+                  "type": "semengine.graph.mutation",
                   "version": "v1"
                 }
               }
@@ -177,7 +177,7 @@
                 "kind": "nats-request",
                 "subject": "graph.mutation.>",
                 "interface": {
-                  "type": "semstreams.graph.mutation",
+                  "type": "semengine.graph.mutation",
                   "version": "v1"
                 }
               }
@@ -198,7 +198,7 @@
     "rule-processor": {
       "type": "processor",
       "name": "rule-processor",
-      "enabled": true,
+      "enabled": false,
       "config": {
         "pack_id": "semboids",
         "rules_files": [
@@ -237,7 +237,6 @@
       "name": "websocket",
       "enabled": true,
       "config": {
-        "delivery_mode": "at-most-once",
         "ports": {
           "inputs": [
             {
