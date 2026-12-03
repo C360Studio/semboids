@@ -83,4 +83,4 @@
 ## 6. Close
 
 - [x] 6.1 `task verify` green; PR body lists checks, mutation results and `implemented-by: claude (opus, high)`.
-- [ ] 6.2 Archive this change after the approving review record.
+- [x] 6.2 Archive this change after the approving review record (codex APPROVE at `f34c898`, 2026-12-03T13:27:25Z).
