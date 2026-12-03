@@ -32,9 +32,12 @@ const (
 	// lifecycle_drain_concurrency is unset — matches graph-ingest's ingest_lanes
 	// default (beta.142 ADR-072) so the drain uses every lane the substrate has.
 	defaultDrainConcurrency = 8
-	// reclaimRetries bounds the fenced-delete loop. Conflicts come from the
-	// culled boid's own in-flight snapshot writes; the boid left physics at
-	// observation, so its writes stop and the retry converges (design D3).
+	// reclaimRetries bounds the fenced-delete loop. The delete runs only after
+	// the cull fence released the boid (add-cull-fence D2): the publisher
+	// stopped carrying it and graph-ingest applied its marker, so every
+	// snapshot written ahead of the marker has landed and a conflict means
+	// another writer (lifecycle, neighbor reconcile) raced the read, which a
+	// re-read resolves.
 	reclaimRetries = 5
 	// createRetries bounds Manager.Create attempts. Create now round-trips
 	// through the graph mutation responder, which can lag the sim at process
@@ -98,6 +101,18 @@ func culledBoidID(key string, value []byte) (uint32, bool) {
 	return boidIDFromKey(key)
 }
 
+// localBoidID returns the boid ID of key only when key is this sim's full
+// canonical boid entity ID, org and platform included: ENTITY_STATES is
+// shared, and another sim's boid with the same numeric ID must never touch
+// local physics or a local key lifetime (design D5).
+func (c *Component) localBoidID(key string) (uint32, bool) {
+	id, ok := boidIDFromKey(key)
+	if !ok || key != boidgraph.BoidEntityID(c.org, c.platform, id) {
+		return 0, false
+	}
+	return id, true
+}
+
 // boidIDFromKey parses the instance segment of a 6-part boid entity ID.
 func boidIDFromKey(key string) (uint32, bool) {
 	i := strings.LastIndexByte(key, '.')
@@ -112,23 +127,25 @@ func boidIDFromKey(key string) (uint32, bool) {
 }
 
 // runCullWatcher watches ENTITY_STATES for boids reaching phase=culled, stages
-// their physics removal, and deletes the entity to reclaim it (D3/D6). It uses
-// a raw KV watch, not Manager.Watch, which ignores the delete op we then
-// issue. Runs independently of any UI client.
+// their physics removal, and fences the entity for reclaim (D3/D6;
+// add-cull-fence: the delete waits in runReclaimWaiter). It uses a raw KV
+// watch, not Manager.Watch, because the key's delete event ends the reclaim's
+// lifetime (D5). It admits fresh spawns once its initial replay completes; if
+// the watch cannot start they stay held (fail closed). Runs independently of
+// any UI client.
 func (c *Component) runCullWatcher(ctx context.Context) {
 	kv, err := c.buckets.WaitForBucket(ctx, entityStatesBucket, 60*time.Second)
 	if err != nil {
-		c.logger.Warn("cull watcher: ENTITY_STATES unavailable", slog.String("error", err.Error()))
+		c.logger.Warn("cull watcher: ENTITY_STATES unavailable; fresh spawns stay held", slog.String("error", err.Error()))
 		return
 	}
 	watcher, err := kv.WatchAll(ctx)
 	if err != nil {
-		c.logger.Warn("cull watcher: watch failed", slog.String("error", err.Error()))
+		c.logger.Warn("cull watcher: watch failed; fresh spawns stay held", slog.String("error", err.Error()))
 		return
 	}
 	defer func() { _ = watcher.Stop() }()
 
-	seen := make(map[uint32]struct{}) // culled boids already reclaimed
 	for {
 		select {
 		case <-ctx.Done():
@@ -138,28 +155,41 @@ func (c *Component) runCullWatcher(ctx context.Context) {
 				return
 			}
 			if entry == nil {
-				continue // initial-sync marker
+				// The initial replay has delivered every retained entry, so
+				// every retained culled boid's lifetime is open: fresh spawns
+				// may now be allocated IDs (add-cull-fence D5).
+				c.population.admitSpawns()
+				continue
 			}
 			if entry.Operation() == jetstream.KeyValueDelete ||
 				entry.Operation() == jetstream.KeyValuePurge {
-				continue // our own reclaim delete — not a cull signal
+				// A reclaim delete is not a cull signal; it is half of the
+				// end of the key's open lifetime.
+				if id, ok := c.localBoidID(entry.Key()); ok {
+					ended, parked := c.lifetimes.keyDeleted(id, c.keyGate())
+					c.resumeSuccessor(id, ended, parked)
+				}
+				continue
 			}
 			id, culled := culledBoidID(entry.Key(), entry.Value())
 			if !culled {
 				continue
 			}
-			if _, done := seen[id]; done {
-				continue
+			if local, ok := c.localBoidID(entry.Key()); !ok || local != id {
+				continue // another org's or platform's boid
 			}
-			seen[id] = struct{}{}
+			gen, opened := c.lifetimes.begin(id, c.keyGate())
+			if !opened {
+				continue // this lifetime's reclaim is already under way
+			}
 			// The boid leaves physics and the cull is counted the moment we
 			// observe it — synchronous, so `active` tracks live population,
 			// not reclaim completion. Only the delete IO is offloaded, so a
 			// slow reclaim never stalls observing the next cull.
-			c.population.stageRemoval(id)
+			removal := c.population.stageRemoval(id)
 			c.metrics.observeCull()
 			key := entry.Key()
-			c.drainPool.submit(ctx, func() { c.deleteEntity(ctx, key) })
+			c.drainPool.submit(ctx, func() { c.fenceReclaim(ctx, id, gen, removal, key) })
 		}
 	}
 }
@@ -170,15 +200,17 @@ func (c *Component) runCullWatcher(ctx context.Context) {
 // responder is a definite non-commit and retries with a fresh read; a
 // missing entity means someone already reclaimed it; an ambiguous
 // (commit-unknown) outcome is never blind-retried — it is logged and counted,
-// and the culled zombie stays observable in ENTITY_STATES.
-func (c *Component) deleteEntity(ctx context.Context, entityID string) {
+// and the culled zombie stays observable in ENTITY_STATES. It reports true
+// only when the entity is gone: the delete succeeded or found it absent. Any
+// other outcome keeps the key's lifetime open (design D5).
+func (c *Component) deleteEntity(ctx context.Context, entityID string) bool {
 	for attempt := 1; attempt <= reclaimRetries; attempt++ {
 		exact, err := c.reclaimer.ReadAuthoritative(ctx, entityID)
 		if err != nil {
 			if kind, ok := mutationKind(err); ok {
 				switch kind {
 				case projection.MutationNotFound:
-					return // already reclaimed
+					return true // already reclaimed
 				case projection.MutationRevisionConflict, projection.MutationUnavailable:
 					if attempt < reclaimRetries {
 						continue
@@ -186,19 +218,19 @@ func (c *Component) deleteEntity(ctx context.Context, entityID string) {
 				}
 			}
 			c.reclaimFailed(entityID, attempt, err)
-			return
+			return false
 		}
 		_, err = c.reclaimer.Delete(ctx, projection.DeleteMutation{
 			EntityID:         entityID,
 			ExpectedRevision: exact.KVRevision,
 		})
 		if err == nil {
-			return
+			return true
 		}
 		if kind, ok := mutationKind(err); ok {
 			switch kind {
 			case projection.MutationNotFound:
-				return // already reclaimed
+				return true // already reclaimed
 			case projection.MutationRevisionConflict, projection.MutationUnavailable:
 				if attempt < reclaimRetries {
 					continue // definite non-commit — re-read and retry
@@ -207,13 +239,30 @@ func (c *Component) deleteEntity(ctx context.Context, entityID string) {
 				c.logger.Warn("reclaim culled entity: ambiguous outcome, not retried",
 					slog.String("entity", entityID), slog.String("error", err.Error()))
 				c.metrics.observeReclaimFailure()
-				return
+				return false
 			}
 		}
 		c.reclaimFailed(entityID, attempt, err)
-		return
+		return false
 	}
 	c.reclaimFailed(entityID, reclaimRetries, errors.New("retries exhausted"))
+	return false
+}
+
+// keyGate returns the publisher's key gate, nil when the graph pipeline is off.
+func (c *Component) keyGate() keyGate {
+	if c.fencer == nil {
+		return nil
+	}
+	return c.fencer
+}
+
+// resumeSuccessor re-stages the Create of a successor parked on key id once
+// the key's lifetime has ended; the creator then runs it as a successor.
+func (c *Component) resumeSuccessor(id uint32, ended, parked bool) {
+	if ended && parked {
+		c.population.stageCreate([]uint32{id})
+	}
 }
 
 // reclaimFailed records a reclaim that gave up — the boid already left
@@ -255,12 +304,24 @@ func (c *Component) runSpawnCreator(ctx context.Context) {
 // across graph-ingest's lanes, bounded by lifecycle_drain_concurrency. submit
 // backpressures this goroutine when the pool is full, so a burst never fans out
 // into unbounded goroutines. Separated from the poll loop so it is unit-testable.
+//
+// A fresh spawn handed a key whose earlier boid's reclaim is still open is
+// parked here, holding no worker, and re-staged when that lifetime ends; its
+// Create then runs as a successor (add-cull-fence D5). Seeds keep their
+// reattachment semantics and are never parked.
 func (c *Component) createPending(ctx context.Context) {
 	for _, id := range c.population.drainCreates() {
+		var successor bool
+		if id >= c.seedCount {
+			var parked bool
+			if successor, parked = c.lifetimes.claimCreate(id); parked {
+				continue
+			}
+		}
 		c.drainPool.submit(ctx, func() {
 			start := time.Now()
 			entityID := boidgraph.BoidEntityID(c.org, c.platform, id)
-			if err := c.createWithRetry(ctx, entityID); err != nil {
+			if err := c.createWithRetry(ctx, entityID, successor); err != nil {
 				c.logger.Warn("create boid lifecycle",
 					slog.Uint64("boid", uint64(id)), slog.Int("attempts", createRetries), slog.String("error", err.Error()))
 				return
@@ -283,14 +344,26 @@ func (c *Component) createPending(ctx context.Context) {
 // Create is strict (observed live: 160 already-managed rejections on
 // restart). The boid IS a managed participant — counting it keeps the active
 // gauge honest; a retained culled-phase boid is swept by the cull watcher's
-// initial sync.
-func (c *Component) createWithRetry(ctx context.Context, entityID string) error {
+// initial sync. For a successor (a fresh spawn on a key an earlier boid
+// held) an already-managed key is a failure. An answer with no phase on the
+// entity is a race with the boid's first snapshot and is retried
+// (alreadyManaged).
+func (c *Component) createWithRetry(ctx context.Context, entityID string, successor bool) error {
 	backoff := createRetryBase
 	var err error
 	for attempt := 1; attempt <= createRetries; attempt++ {
 		err = c.spawner.Create(ctx, boidgraph.NewBoidLifecycle(entityID))
-		if err == nil || errors.Is(err, lifecycle.ErrAlreadyExists) {
+		if err == nil {
 			return nil
+		}
+		if errors.Is(err, lifecycle.ErrAlreadyExists) {
+			managed, retry := c.alreadyManaged(ctx, entityID, successor)
+			if !retry {
+				if managed {
+					return nil
+				}
+				return err
+			}
 		}
 		if attempt == createRetries {
 			break
@@ -303,6 +376,30 @@ func (c *Component) createWithRetry(ctx context.Context, entityID string) error 
 		backoff *= 2
 	}
 	return err
+}
+
+// alreadyManaged decides a Create that answered ErrAlreadyExists by the
+// entity's phase. Create also answers it when the boid's first snapshot
+// created the entity between Create's read and its create, with no phase yet:
+// that is retried, and the next attempt attaches the phase. A phase present
+// means managed: a seed or spawn reattaches, while a successor fails, since
+// a phase establishes neither who wrote it nor which lifetime owns the key
+// (design D5). Without a reader (unit tests) the answer is managed unless a
+// successor.
+func (c *Component) alreadyManaged(ctx context.Context, entityID string, successor bool) (managed, retry bool) {
+	if c.reclaimer == nil {
+		return !successor, false
+	}
+	exact, err := c.reclaimer.ReadAuthoritative(ctx, entityID)
+	if err != nil || exact.Entity == nil {
+		return false, true
+	}
+	for _, tr := range exact.Entity.Triples {
+		if tr.Predicate == boidgraph.BoidPhasePredicate {
+			return !successor, false
+		}
+	}
+	return false, true
 }
 
 // runChurn fires spawn waves at the runtime churn dial (spawns/sec). The
@@ -340,6 +437,8 @@ type lifecycleMetrics struct {
 	spawnDur      prometheus.Observer
 	reclaimFailed prometheus.Counter
 	refused       prometheus.Counter
+	pending       prometheus.Gauge
+	fenceErrors   prometheus.Counter
 }
 
 func newLifecycleMetrics(reg *metric.MetricsRegistry) *lifecycleMetrics {
@@ -359,7 +458,11 @@ func newLifecycleMetrics(reg *metric.MetricsRegistry) *lifecycleMetrics {
 	reclaimFailed = registered(reg, svc, "lifecycle_reclaim_failures_total", reclaimFailed)
 	refused := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "spawns_refused_total", Help: "Boids a spawn wave asked for that the max_boids ceiling refused."})
 	refused = registered(reg, svc, "lifecycle_spawns_refused_total", refused)
-	return &lifecycleMetrics{spawns: spawns, culls: culls, active: active, spawnDur: dur, reclaimFailed: reclaimFailed, refused: refused}
+	pending := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: ns, Subsystem: sub, Name: "reclaims_pending", Help: "Culled boids fenced and waiting for graph-ingest to apply their fence marker before the delete (held on read or publish errors)."})
+	pending = registered(reg, svc, "lifecycle_reclaims_pending", pending)
+	fenceErrors := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "reclaim_fence_errors_total", Help: "Cull fence failures that hold a reclaim: a fence marker publish or an applied-sequence read that failed."})
+	fenceErrors = registered(reg, svc, "lifecycle_reclaim_fence_errors_total", fenceErrors)
+	return &lifecycleMetrics{spawns: spawns, culls: culls, active: active, spawnDur: dur, reclaimFailed: reclaimFailed, refused: refused, pending: pending, fenceErrors: fenceErrors}
 }
 
 func (m *lifecycleMetrics) observeSpawn(d time.Duration) {
@@ -384,6 +487,21 @@ func (m *lifecycleMetrics) observeRefused(n int) {
 		return
 	}
 	m.refused.Add(float64(n))
+}
+
+// reclaimsPending returns the pending-reclaim gauge, nil without metrics.
+func (m *lifecycleMetrics) reclaimsPending() gaugeSetter {
+	if m == nil {
+		return nil
+	}
+	return m.pending
+}
+
+func (m *lifecycleMetrics) observeFenceError() {
+	if m == nil {
+		return
+	}
+	m.fenceErrors.Inc()
 }
 
 func (m *lifecycleMetrics) observeReclaimFailure() {

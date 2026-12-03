@@ -266,7 +266,7 @@ func TestComponentDefaults(t *testing.T) {
 		t.Fatalf("defaults = %d boids @ %vHz, want 200 @ 30Hz", comp.config.Boids, comp.config.TickHz)
 	}
 	outs := comp.OutputPorts()
-	if len(outs) != 3 {
-		t.Fatalf("output ports = %d, want 3", len(outs))
+	if len(outs) != 4 {
+		t.Fatalf("output ports = %d, want 4", len(outs))
 	}
 }

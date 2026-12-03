@@ -3,7 +3,7 @@ module github.com/c360studio/semboids
 go 1.26.11
 
 require (
-	github.com/c360studio/semengine v0.1.0-alpha.10
+	github.com/c360studio/semengine v0.1.0-alpha.11
 	github.com/joho/godotenv v1.5.1
 	github.com/nats-io/nats.go v1.55.0
 	github.com/prometheus/client_golang v1.25.0

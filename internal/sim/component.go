@@ -86,7 +86,8 @@ func DefaultConfig() Config {
 				Config:      component.NATSPort{Subject: DefaultSubject},
 			},
 				{Name: "zone_events", Config: component.NATSPort{Subject: EventsSubject}},
-				{Name: "entity_stream", Config: component.JetStreamPort{StreamName: "ENTITY", Subjects: []string{boidgraph.IngestSubject}}},
+				{Name: "entity_stream", Config: component.JetStreamPort{StreamName: "ENTITY", Subjects: []string{boidgraph.IngestSubject, boidgraph.FenceSubject}}},
+				{Name: "applied_sequence", Config: component.NATSRequestPort{Subject: appliedSequenceSubject}},
 			},
 		},
 	}
@@ -131,10 +132,20 @@ type Component struct {
 	// spawn/despawn deltas off the tick loop; churnHzBits is the runtime churn
 	// dial. spawner/reclaimer/buckets are nil when NATS/lifecycle is absent
 	// (unit tests) — the population still stages, but no Create/watch runs.
-	population     *populationState
-	spawner        boidSpawner
-	reclaimer      entityReclaimer
-	buckets        bucketWaiter
+	population *populationState
+	spawner    boidSpawner
+	reclaimer  entityReclaimer
+	buckets    bucketWaiter
+	// Cull fence (add-cull-fence): the publisher's exclusion barrier, the
+	// marker publish and graph-ingest's appliedSequence read gate each delete.
+	fencer   boidFencer
+	markers  markerPublisher
+	applied  appliedRequester
+	reclaims *reclaimQueue
+	// lifetimes is each culled key's reclaim lifetime; seedCount is the number
+	// of seed boids (IDs below it), whose Creates are never parked (D5).
+	lifetimes      keyLifetimes
+	seedCount      uint32
 	churnHzBits    atomic.Uint64
 	metrics        *lifecycleMetrics
 	cullGraceTicks int
@@ -264,6 +275,7 @@ func newComponent(rawConfig json.RawMessage, deps component.Dependencies) (*Comp
 		drainConcurrency = defaultDrainConcurrency // unset → match ingest_lanes
 	}
 	c.drainPool = newDrainPool(drainConcurrency) // clamps <1 → 1 (serial)
+	c.reclaims = newReclaimQueue(c.metrics.reclaimsPending())
 
 	if deps.NATSClient != nil {
 		// One immutable mutation client serves both typed write paths: the
@@ -284,6 +296,9 @@ func newComponent(rawConfig json.RawMessage, deps component.Dependencies) (*Comp
 			deps.NATSClient, mutations, org, platform,
 			deps.MetricsRegistry, logger)
 		c.snapshots = c.publisher
+		c.fencer = c.publisher
+		c.markers = deps.NATSClient
+		c.applied = deps.NATSClient
 		c.probe = boidgraph.NewLatencyProbe(
 			deps.NATSClient, deps.MetricsRegistry, config.GraphProbeSampleN, logger)
 	}
@@ -379,7 +394,11 @@ func (c *Component) maybeSnapshot(now time.Time) {
 		return
 	}
 	neighbors := c.engine.SnapshotNeighbors(c.snapshotRadius)
-	c.snapshots.Offer(boidgraph.BuildSnapshot(tick, now, c.engine.Boids(), neighbors))
+	s := boidgraph.BuildSnapshot(tick, now, c.engine.Boids(), neighbors)
+	if c.population != nil {
+		s.RemovalsApplied = c.population.removalsApplied()
+	}
+	c.snapshots.Offer(s)
 }
 
 // ClearModifierKind drops all active and staged modifiers of a kind. The
@@ -534,9 +553,13 @@ func (c *Component) Start(ctx context.Context) error {
 		for _, b := range c.engine.Boids() {
 			initial = append(initial, b.ID)
 		}
+		c.seedCount = uint32(len(initial))
 		c.population.stageCreate(initial)
+		// Fresh spawns wait for the cull watcher's initial replay (D5).
+		c.population.holdSpawns()
 		c.workers.Go(func() { c.runSpawnCreator(ctx) })
 		c.workers.Go(func() { c.runCullWatcher(ctx) })
+		c.workers.Go(func() { c.runReclaimWaiter(ctx) })
 		c.workers.Go(func() { c.runChurn(ctx) })
 	}
 	c.workers.Go(func() { c.run(ctx) })
@@ -696,12 +719,15 @@ func (c *Component) applyPopulation() {
 		return
 	}
 	spawns, removals := c.population.drain()
-	if spawns > 0 {
-		c.population.stageCreate(c.engine.AddBoids(spawns))
-	}
+	// Removals first: a removal names the boid live when it was staged, so a
+	// boid spawned in the same drain that is handed a reused ID (a fresh
+	// allocator after restart) is not removed with it.
 	if len(removals) > 0 {
 		c.engine.RemoveBoids(removals)
 		c.tracker.forget(removals)
+	}
+	if spawns > 0 {
+		c.population.stageCreate(c.engine.AddBoids(spawns))
 	}
 	if spawns > 0 || len(removals) > 0 {
 		c.population.applied(len(c.engine.Boids()))

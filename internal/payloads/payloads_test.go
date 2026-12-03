@@ -14,10 +14,10 @@ func TestRegisterDeclaresTheBinaryPayloadSet(t *testing.T) {
 		t.Fatalf("Register: %v", err)
 	}
 
-	// Oracle: domain.category.version of the four registrations SemBoids reads
+	// Oracle: domain.category.version of the five registrations SemBoids reads
 	// (message/generic_json.go, pkg/lifecycle/harness_entity.go,
-	// internal/zone/payload.go, internal/boidgraph/payload.go).
-	want := []string{"boids.boid.v1", "boids.zone.v1", "core.json.v1", "lifecycle.harness.v1"}
+	// internal/zone/payload.go, internal/boidgraph/payload.go and fence.go).
+	want := []string{"boids.boid.v1", "boids.fence.v1", "boids.zone.v1", "core.json.v1", "lifecycle.harness.v1"}
 	var got []string
 	for key := range reg.List() {
 		got = append(got, key)

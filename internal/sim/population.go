@@ -11,11 +11,22 @@ type populationState struct {
 	mu       sync.Mutex
 	spawns   int
 	removals []uint32
+	// stagedRemovals numbers each stageRemoval call; appliedRemovals is the
+	// number drained so far. Only the tick loop drains, so appliedRemovals
+	// changes only there: a snapshot taken after a drain carries no boid
+	// removed by a call numbered at or below it (add-cull-fence).
+	stagedRemovals  uint64
+	appliedRemovals uint64
 	// pendingCreate holds engine-allocated IDs awaiting Manager.Create. The
 	// tick loop stages them (fast, lock-only) after AddBoids; the off-loop
 	// spawn-create goroutine drains and Creates at NATS pace — so a
 	// create-melt backs up here, never onto the tick loop.
 	pendingCreate []uint32
+	// spawnsHeld keeps staged fresh spawns out of the drain until the cull
+	// watcher's initial replay has observed every retained culled boid, so
+	// none is allocated an ID whose retained cull is still unseen
+	// (add-cull-fence D5). Removals still drain.
+	spawnsHeld bool
 
 	// Population ceiling (fix-sim-self-measurement D4). live is the engine
 	// population as of the last applied drain; inflight holds spawns drained
@@ -53,25 +64,56 @@ func (p *populationState) applied(live int) {
 	p.mu.Unlock()
 }
 
-// stageRemoval queues boid IDs to remove on the next tick.
-func (p *populationState) stageRemoval(ids ...uint32) {
-	if len(ids) == 0 {
-		return
-	}
+// stageRemoval queues boid IDs to remove on the next tick and returns the
+// call's removal number: every snapshot whose removalsApplied is at or past it
+// was taken after these boids left physics.
+func (p *populationState) stageRemoval(ids ...uint32) uint64 {
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(ids) == 0 {
+		return p.stagedRemovals
+	}
 	p.removals = append(p.removals, ids...)
+	p.stagedRemovals++
+	return p.stagedRemovals
+}
+
+// removalsApplied returns the number of the last removal call drained.
+func (p *populationState) removalsApplied() uint64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.appliedRemovals
+}
+
+// holdSpawns keeps staged spawns staged until admitSpawns.
+func (p *populationState) holdSpawns() {
+	p.mu.Lock()
+	p.spawnsHeld = true
+	p.mu.Unlock()
+}
+
+// admitSpawns lets staged spawns drain from the next tick on.
+func (p *populationState) admitSpawns() {
+	p.mu.Lock()
+	p.spawnsHeld = false
 	p.mu.Unlock()
 }
 
 // drain takes and clears the staged deltas — called once per tick by the loop.
 // Returns (0, nil) when nothing is staged, so the tick loop skips the engine
-// mutation entirely and a fixed-population run stays deterministic.
+// mutation entirely and a fixed-population run stays deterministic. Held
+// spawns stay staged.
 func (p *populationState) drain() (spawns int, removals []uint32) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	spawns, removals = p.spawns, p.removals
+	removals = p.removals
+	if !p.spawnsHeld {
+		spawns = p.spawns
+		p.spawns = 0
+	}
 	p.inflight += spawns
-	p.spawns, p.removals = 0, nil
+	p.removals = nil
+	p.appliedRemovals = p.stagedRemovals
 	return spawns, removals
 }
 

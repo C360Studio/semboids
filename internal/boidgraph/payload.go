@@ -125,8 +125,12 @@ func buildEntity(fields map[string]any) (any, error) {
 	return e, nil
 }
 
-// RegisterPayloads registers the boid entity payload type (boids.boid.v1).
+// RegisterPayloads registers the boid entity payload type (boids.boid.v1) and
+// the reclaim fence marker (boids.fence.v1).
 func RegisterPayloads(reg *payloadregistry.Registry) error {
+	if err := registerFenceMarker(reg); err != nil {
+		return err
+	}
 	return reg.Register(&payloadregistry.Registration{
 		Domain:          "boids",
 		Category:        "boid",
