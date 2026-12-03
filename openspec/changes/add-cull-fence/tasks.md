@@ -109,3 +109,18 @@
   `graph.ingest.query.appliedSequence`; `TestDeclaredPortsCoverFenceSubjects` checks both against the runtime
   subjects (Go mutants and a cp + SHA-256 mutant of `configs/flock.json` report `detection`). Boot with
   `configs/flock.json` adds no composition finding.
+
+## 6. Review round 2 (PR #52, codex gpt-6.2-astra high, REQUEST CHANGES at cab9c9f)
+
+- [ ] 6.1 Finding 1: reclamation and the watcher still treat a reused ID's two lifetimes as one boid. A spawn
+  before the old delete loses its entity to the old reclaim; a spawn after it is never culled (`seen[id]` in
+  `runCullWatcher`). This extends the boot race design.md lists as out of scope.
+  Hold: OPEN-Q scope and approach for ID reuse across restarts, asked on PR #52 (options and recommendation there).
+- [x] 6.2 Finding 3: closed at 857ad63 by the ruling (section 5.3).
+- [x] 6.3 Finding 4: the schedules await the reclaim worker's delete result (`deleteWitness.awaitDeleted`, failing
+  with the last delete error) before draining, checking absence and classifying the log. Overlays: a success
+  witness delayed 4 s passes schedules 1, 1-control and 2; a release-without-waiting fence with that delay still
+  fails schedule 2 on attempt 1 as "recreated".
+- [x] 6.4 The restart schedule's absence checks accept only a classified not-found; any other read error keeps
+  waiting.
+

@@ -146,7 +146,8 @@ type deleteWitness struct {
 	mu       sync.Mutex
 	lastRead map[string]graph.EntityState
 	atDelete map[string]graph.EntityState
-	deleted  map[string]bool // a delete returned success
+	deleted  map[string]bool  // a delete returned success
+	lastErr  map[string]error // the latest delete error, for the report
 }
 
 func (w *deleteWitness) ReadAuthoritative(ctx context.Context, id string) (*graph.ExactEntity, error) {
@@ -164,18 +165,36 @@ func (w *deleteWitness) Delete(ctx context.Context, req projection.DeleteMutatio
 	w.atDelete[req.EntityID] = w.lastRead[req.EntityID]
 	w.mu.Unlock()
 	receipt, err := w.inner.Delete(ctx, req)
+	w.mu.Lock()
 	if err == nil {
-		w.mu.Lock()
 		w.deleted[req.EntityID] = true
-		w.mu.Unlock()
+	} else {
+		w.lastErr[req.EntityID] = err
 	}
+	w.mu.Unlock()
 	return receipt, err
 }
 
-func (w *deleteWitness) succeeded(id string) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return w.deleted[id]
+// awaitDeleted waits, within ctx, for the reclaim worker's delete of id to
+// return success, and fails with the last delete error otherwise. Draining
+// the stream does not join that worker, so tests wait on its result.
+func (w *deleteWitness) awaitDeleted(t *testing.T, ctx context.Context, id string) {
+	t.Helper()
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		w.mu.Lock()
+		ok, last := w.deleted[id], w.lastErr[id]
+		w.mu.Unlock()
+		if ok {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("the reclaim's delete of %s never succeeded (last delete error: %v): %v", id, last, ctx.Err())
+		case <-tick.C:
+		}
+	}
 }
 
 func (w *deleteWitness) deletedFrom(id string) (graph.EntityState, bool) {
@@ -286,7 +305,7 @@ func newFenceRig(t *testing.T, ctx context.Context, maxDeliver int, negativeCont
 		t.Fatal("graph-ingest bound no ENTITY consumer")
 	}
 
-	witness := &deleteWitness{inner: mutations, lastRead: map[string]graph.EntityState{}, atDelete: map[string]graph.EntityState{}, deleted: map[string]bool{}}
+	witness := &deleteWitness{inner: mutations, lastRead: map[string]graph.EntityState{}, atDelete: map[string]graph.EntityState{}, deleted: map[string]bool{}, lastErr: map[string]error{}}
 	pub := boidgraph.NewPublisher(nc, mutations, fenceOrg, fencePlatform, nil, slog.Default())
 	c := &Component{
 		logger: slog.Default(), org: fenceOrg, platform: fencePlatform,
@@ -480,7 +499,7 @@ func heldSchedule(negativeControl bool) func(t *testing.T, burst int) string {
 				_, _ = r.nc.PublishToStreamWithAck(sampleCtx, boidgraph.IngestSubject, snapshotBytes(t, id, 1, 0))
 			}
 		})
-		until(t, ctx, "reclaim issued", func() bool { _, ok := r.witness.deletedFrom(fenceKey(1)); return ok })
+		r.witness.awaitDeleted(t, ctx, fenceKey(1))
 		r.drain(t, ctx, 1, fillers[burst])
 		stopSampling()
 		sampling.Wait()
@@ -534,17 +553,14 @@ func lateSchedule(t *testing.T, burst int) string {
 	older := r.publish(t, ctx, snapshotBytes(t, 1, 777, 0))
 	r.c.fenceReclaim(ctx, 1, 1, fenceKey(1))
 	r.burst(t, ctx, fillers[burst:2*burst], burst/10)
-	until(t, ctx, "reclaim issued", func() bool { _, ok := r.witness.deletedFrom(fenceKey(1)); return ok })
+	// The outcome is judged before the log classifies the attempt: the
+	// delete's own result is awaited (the stream drain does not join its
+	// worker), then a boid that survives it is a failure whatever
+	// graph-ingest logged, never an inconclusive attempt to retry (review
+	// rounds 1 and 2, finding 4).
+	r.witness.awaitDeleted(t, ctx, fenceKey(1))
 	r.drain(t, ctx, 1, fillers[2*burst])
-
-	// The outcome is judged before the log classifies the attempt: a boid
-	// that survives its successful delete is a failure whatever graph-ingest
-	// logged, never an inconclusive attempt to retry (review round 1,
-	// finding 4).
 	absent, seen := r.logs.late(fenceKey(1), older)
-	if !r.witness.succeeded(fenceKey(1)) {
-		t.Fatalf("the reclaim's delete never succeeded (late-path log seen=%v absent=%v)", seen, absent)
-	}
 	if after, present := r.entity(t, ctx, 1); present {
 		t.Fatalf("boid 1 recreated after its delete (late-path log seen=%v absent=%v): %+v", seen, absent, after.Triples)
 	}
@@ -647,12 +663,15 @@ func restartThenSpawn(t *testing.T, _ int) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	read := func(id uint32) (graph.EntityState, bool) {
+	// read reports present, absent (only a classified not-found), or unknown
+	// (any other error), so a transport failure never passes for absence.
+	read := func(id uint32) (s graph.EntityState, present, absent bool) {
 		exact, err := mutations.ReadAuthoritative(ctx, fenceKey(id))
-		if err != nil {
-			return graph.EntityState{}, false
+		if err == nil {
+			return *exact.Entity, true, false
 		}
-		return *exact.Entity, true
+		var me *projection.MutationError
+		return graph.EntityState{}, false, errors.As(err, &me) && me.Kind == projection.MutationNotFound
 	}
 
 	// The previous process's retained culled entry, lifecycle facts only.
@@ -682,7 +701,7 @@ func restartThenSpawn(t *testing.T, _ int) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sim.Stop(testStopContext(t)) })
-	until(t, ctx, "retained boid 2 reclaimed", func() bool { _, ok := read(2); return !ok })
+	until(t, ctx, "retained boid 2 reclaimed", func() bool { _, _, absent := read(2); return absent })
 
 	if sim.SpawnBoids(1) != 1 {
 		t.Fatal("spawn refused")
@@ -693,8 +712,8 @@ func restartThenSpawn(t *testing.T, _ int) string {
 	// only the tick loop may touch.
 	for _, id := range []uint32{0, 1, 2} {
 		until(t, ctx, fmt.Sprintf("live boid %d publishes position facts", id), func() bool {
-			s, ok := read(id)
-			return ok && len(objects(s, "flock.position.x")) == 1
+			s, present, _ := read(id)
+			return present && len(objects(s, "flock.position.x")) == 1
 		})
 	}
 	return ""
