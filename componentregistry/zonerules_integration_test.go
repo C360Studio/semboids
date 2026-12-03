@@ -180,6 +180,28 @@ func (r *zoneRig) expect(want mod) {
 	}
 }
 
+// expectSet waits for len(want) modifiers and requires them to be want in any
+// order: the processor evaluates different boids' events on separate lanes, so
+// only one boid's modifiers keep their order.
+func (r *zoneRig) expectSet(want ...mod) {
+	r.t.Helper()
+	remaining := make(map[mod]int, len(want))
+	for _, m := range want {
+		remaining[m]++
+	}
+	for range want {
+		select {
+		case got := <-r.mods:
+			if remaining[got] == 0 {
+				r.t.Fatalf("modifier %v arrived, want only %v", got, want)
+			}
+			remaining[got]--
+		case <-time.After(10 * time.Second):
+			r.t.Fatalf("modifiers still missing after 10s, want %v", want)
+		}
+	}
+}
+
 // TestShippedZoneRulesSteerEveryFamily drives the shipped rule files with the
 // events the sim publishes. Expected modifiers are literals from the spec: an
 // entry yields the family's kind, an exit yields cancel, for the same boid and
@@ -215,9 +237,11 @@ func TestShippedZoneRulesSteerEveryFamily(t *testing.T) {
 // API bound to the running processor. A boid that entered before the toggle
 // off and left while it was off still has a matching record, so its entry after
 // the toggle on must steer through while_true; a boid entering while the rule
-// is off gets nothing. A food entry is the ordering sentinel: core NATS keeps
-// one publisher's order, so a flee or cancel the disabled rules wrongly emitted
-// would arrive before it.
+// is off gets nothing. The processor evaluates each boid's events in order on
+// that boid's lane and reads the live rule set when an evaluation starts, so a
+// food entry on each affected boid, answered before the toggle back on, proves
+// that boid's predator events were evaluated with the pair off; a flee or
+// cancel they wrongly emitted would arrive in place of, or before, its attract.
 //
 // spec: zone-steering / Rule toggling changes behavior live
 func TestZoneRuleToggleThroughTheAPI(t *testing.T) {
@@ -246,8 +270,9 @@ func TestZoneRuleToggleThroughTheAPI(t *testing.T) {
 	toggle(false)
 	r.event(200, "pred-1", "predator", "exited")
 	r.event(201, "pred-1", "predator", "entered")
-	r.event(202, "food-1", "food", "entered")
-	r.expect(mod{"attract", "202", "food-1"})
+	r.event(200, "food-1", "food", "entered")
+	r.event(201, "food-1", "food", "entered")
+	r.expectSet(mod{"attract", "200", "food-1"}, mod{"attract", "201", "food-1"})
 
 	toggle(true)
 	r.event(200, "pred-1", "predator", "entered")

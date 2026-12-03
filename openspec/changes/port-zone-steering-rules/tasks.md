@@ -71,6 +71,21 @@
   toggled through `PUT /boids/rules/cull` (200). Screenshots are in the Enjoy session, not the PR: the forge CLI
   has no image upload; the PR body records the metric readings.
 
-## 7. Close
+## 7. Review round 1 (codex gpt-6.2-astra high, REQUEST CHANGES at `e9401f7`)
 
-- [ ] 7.1 Archive this change after the approving review record, in a documents-only commit.
+- [x] 7.1 Lost update between concurrent toggles: two PUTs copied the same set and the later `ApplyRules` restored
+  the kind the earlier one switched off (`internal/api/service.go:364-382`). A service mutex now holds read, edit,
+  `ApplyRules` and the disable-side clearing. Check: `TestConcurrentTogglesOfTwoKindsBothLand` holds the first
+  toggle between read and apply, asserts both 200s, the final states and both clears; it failed before the fix
+  (`flee:true` after both toggles, plus a data race on the clearer under `-race`), passes 20/20 after; dropping the
+  lock reports `detection`.
+- [x] 7.2 Order-dependent integration test: boid 202's food modifier did not prove boids 200/201 were evaluated
+  before the toggle back on, as the processor runs each key on its own lane (`processor/rule/input.go:430`) and
+  reads the live set when an evaluation starts (`message_path.go:105`). Each affected boid now gets a food entry on
+  its own key, awaited before the toggle on. Check: `-race -tags=integration -count=20` passes; removing
+  `predator-flee`'s `while_true` (cp + SHA-256, restored) still fails it.
+- [x] 7.3 Spec delta: `ttl_ticks` required only for `flee`, `attract` and `wind` (non-blocking finding).
+
+## 8. Close
+
+- [ ] 8.1 Archive this change after the approving review record, in a documents-only commit.

@@ -6,8 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/c360studio/semengine/component"
 	"github.com/c360studio/semengine/processor/rule"
@@ -17,10 +21,14 @@ import (
 // fakeRules is a stub rule processor: the Rules/ApplyRules pair, tracking
 // what each apply was given.
 type fakeRules struct {
+	mu        sync.Mutex
 	defs      []rule.Definition
 	applied   int
 	failApply bool
 	lastSet   []rule.Definition
+	// afterRead, when set, runs after Rules has taken its copy and before it
+	// returns, so a test can hold one toggle between its read and its apply.
+	afterRead func()
 }
 
 func newFakeRules() *fakeRules {
@@ -35,11 +43,23 @@ func newFakeRules() *fakeRules {
 	return &fakeRules{defs: defs}
 }
 
+// Rules returns a copy of the live set, as *rule.Processor does.
 func (f *fakeRules) Rules() []rule.Definition {
-	return append([]rule.Definition(nil), f.defs...)
+	f.mu.Lock()
+	defs := append([]rule.Definition(nil), f.defs...)
+	hook := f.afterRead
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return defs
 }
 
+// ApplyRules replaces the live set whole, accepting a stale set as
+// *rule.Processor does: it has no compare-and-swap.
 func (f *fakeRules) ApplyRules(defs []rule.Definition) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.failApply {
 		return errors.New("refused: rule \"predator-flee\" apply[0]")
 	}
@@ -221,6 +241,69 @@ func TestToggleRejections(t *testing.T) {
 // TestUnavailableWithoutRuleProcessor: a flow that disables the rule processor
 // binds no rule control, and both rule requests answer 503 (design D4).
 //
+// TestConcurrentTogglesOfTwoKindsBothLand: two chips switched off at once must
+// both stay off. The rule processor replaces its set whole and accepts a stale
+// one, so a toggle that read the set before another applied would put the
+// other kind back on (review round 1). The first toggle is held between its
+// read and its apply until the second has read too or 200ms pass; the bound
+// only limits how long a serialized handler is given to show it does not read,
+// so a correct handler passes whatever the scheduling.
+//
+// spec: zone-steering / Rule toggling changes behavior live
+func TestConcurrentTogglesOfTwoKindsBothLand(t *testing.T) {
+	_, mux, fake, sim := newTestService(t, true, true)
+	var reads atomic.Int32
+	read := make(chan struct{}, 2)
+	release := make(chan struct{})
+	fake.afterRead = func() {
+		n := reads.Add(1)
+		read <- struct{}{}
+		if n == 1 {
+			<-release
+		}
+	}
+
+	codes := make([]int, 2)
+	var wg sync.WaitGroup
+	toggle := func(i int, kind string) {
+		defer wg.Done()
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/boids/rules/"+kind,
+			strings.NewReader(`{"enabled": false}`)))
+		codes[i] = rec.Code
+	}
+	wg.Add(2)
+	go toggle(0, "wind")
+	<-read // the wind toggle holds its copy of the set
+	go toggle(1, "flee")
+	select {
+	case <-read: // an unserialized flee toggle read the same, stale set
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(release)
+	wg.Wait()
+	fake.afterRead = nil
+
+	if codes[0] != http.StatusOK || codes[1] != http.StatusOK {
+		t.Fatalf("toggle responses = %v, want both 200", codes)
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/boids/rules", nil))
+	var states map[string]bool
+	if err := json.Unmarshal(rec.Body.Bytes(), &states); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	want := map[string]bool{"flee": false, "attract": true, "wind": false, "cull": true}
+	if !reflect.DeepEqual(states, want) {
+		t.Fatalf("final rule states = %v, want %v", states, want)
+	}
+	cleared := append([]string(nil), sim.cleared...)
+	sort.Strings(cleared)
+	if !reflect.DeepEqual(cleared, []string{"flee", "wind"}) {
+		t.Fatalf("cleared = %v, want [flee wind]", cleared)
+	}
+}
+
 // TestToggleRefusals: a kind whose rules are not in the live set is 404 and
 // changes nothing; a set the processor refuses is 400 and clears no modifiers.
 //

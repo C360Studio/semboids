@@ -1,12 +1,12 @@
 ## MODIFIED Requirements
 
 ### Requirement: Rules translate transitions into steering modifiers
-Zone behavior SHALL be expressed as SemEngine JSON rule files whose
-conditions match transition-event fields and whose `publish` actions emit steering modifiers to
-`boids.steering`, forwarding the event's `boid_id` and `zone_id`. A modifier carries `boid_id`, `zone_id`, `kind`
-(`flee`|`attract`|`wind`|`cancel`), and `ttl_ticks`. Exit transitions SHALL
-produce `cancel` modifiers for the boid/zone pair. Every steering publish
-SHALL fire on every matching transition, uncapped.
+Zone behavior SHALL be SemEngine JSON rules whose conditions match
+transition-event fields and whose `publish` actions emit steering modifiers to
+`boids.steering`, forwarding the event's `boid_id` and `zone_id`. A modifier carries `boid_id`, `zone_id` and
+`kind` (`flee`|`attract`|`wind`|`cancel`); `ttl_ticks` is required for `flee`, `attract` and `wind` only. Exit
+transitions SHALL produce `cancel` modifiers for the boid/zone pair. Every steering publish
+SHALL fire on every match, uncapped.
 
 #### Scenario: Predator entry produces flee modifier
 - **GIVEN** the predator rule enabled

@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/c360studio/semengine/pkg/graphview"
 	"github.com/c360studio/semengine/processor/rule"
@@ -63,6 +64,11 @@ type Service struct {
 	deps     *service.Dependencies
 	logger   *slog.Logger
 	controls *Controls
+
+	// toggleMu serializes rule toggles from read to apply to modifier
+	// clearing: ApplyRules replaces the set whole and accepts a stale one, so
+	// two toggles that read the same set would undo each other.
+	toggleMu sync.Mutex
 
 	// views holds the shared read-side graph subscriptions. One view per bucket
 	// for the whole process — SSE clients attach as subscribers rather than
@@ -360,7 +366,10 @@ func (s *Service) handleRuleToggle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// ApplyRules replaces the live set whole, so flip the kind's rules on the
-	// copies Rules returns and hand back the complete set (design D3).
+	// copies Rules returns and hand back the complete set (design D3), one
+	// toggle at a time.
+	s.toggleMu.Lock()
+	defer s.toggleMu.Unlock()
 	defs := rp.Rules()
 	if len(defs) == 0 {
 		http.Error(w, "rule engine has no rules loaded", http.StatusServiceUnavailable)
