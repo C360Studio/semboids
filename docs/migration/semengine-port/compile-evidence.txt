@@ -1,0 +1,107 @@
+# SemBoids at 1fbc86a type-checked against SemEngine v0.1.0-alpha.10 (commit 4f67d24913ff9c7d6a1e5431f96b538811b994c3; tag object 9587d3ecc2c963fabf0a087ead93dd94a67e35e6)
+# go1.26.11 darwin/arm64; command per layer: go test -count=1 -tags 'integration qualification' -run '^$' -gcflags=-e ./...
+# Each layer was compiled after scratch-only edits to the layer above (README § Method); nothing here is committed code.
+
+## Layer 1: as rewritten (imports renamed, payloadbuiltins stubbed)
+internal/api/graphstream_decode.go:32:46: not enough arguments in call to graph.UnmarshalEntityState (have ([]byte, *graph.EntityState); want (string, []byte, *graph.EntityState))
+internal/api/graphstream_metrics.go:44:11: reg.RegisterGaugeVec undefined (type *metric.MetricsRegistry has no field or method RegisterGaugeVec)
+internal/api/graphstream_metrics.go:52:11: reg.RegisterCounterVec undefined (type *metric.MetricsRegistry has no field or method RegisterCounterVec)
+internal/api/graphstream_views.go:121:9: view.Stop undefined (type *graphview.View[graphEntity] has no field or method Stop, but does have unexported method stop)
+internal/api/graphstream_views.go:124:9: view.Stop undefined (type *graphview.View[[]string] has no field or method Stop, but does have unexported method stop)
+internal/api/graphstream_views.go:164:17: view.Start undefined (type *graphview.View[T] has no field or method Start)
+internal/api/graphstream_views.go:166:8: view.Stop undefined (type *graphview.View[T] has no field or method Stop, but does have unexported method stop)
+internal/boidgraph/metrics.go:131:10: reg.RegisterGauge undefined (type *metric.MetricsRegistry has no field or method RegisterGauge)
+internal/boidgraph/metrics.go:150:10: reg.RegisterHistogram undefined (type *metric.MetricsRegistry has no field or method RegisterHistogram)
+internal/boidgraph/metrics.go:47:10: reg.RegisterHistogram undefined (type *metric.MetricsRegistry has no field or method RegisterHistogram)
+internal/boidgraph/metrics.go:54:10: reg.RegisterCounter undefined (type *metric.MetricsRegistry has no field or method RegisterCounter)
+internal/boidgraph/metrics.go:61:10: reg.RegisterCounter undefined (type *metric.MetricsRegistry has no field or method RegisterCounter)
+internal/boidgraph/metrics.go:68:10: reg.RegisterCounter undefined (type *metric.MetricsRegistry has no field or method RegisterCounter)
+internal/boidgraph/metrics.go:75:10: reg.RegisterCounter undefined (type *metric.MetricsRegistry has no field or method RegisterCounter)
+internal/zone/ingest_integration_test.go:25:19: undefined: natsclient.NewTestClient
+internal/zone/ingest_integration_test.go:25:47: undefined: natsclient.WithStreams
+internal/zone/ingest_integration_test.go:25:70: undefined: natsclient.TestStreamConfig
+internal/zone/ingest_integration_test.go:50:30: undefined: component.PlatformMeta
+internal/zone/migration_helpers_test.go:20:21: reg.GetFactory undefined (type *component.Registry has no field or method GetFactory)
+internal/zone/payload_test.go:110:44: cannot use e.Schema().String() (value of type string) as "github.com/c360studio/semengine/pkg/types".Type value in argument to reg.GetRegistration
+
+## Layer 2: after layer-1 production call sites were stubbed
+internal/sim/component.go:268:10: deps.LifecycleManager undefined (type component.Dependencies has no field or method LifecycleManager)
+internal/sim/component.go:269:20: deps.LifecycleManager undefined (type component.Dependencies has no field or method LifecycleManager)
+internal/sim/component.go:370:38: undefined: component.Metadata
+internal/sim/component.go:371:19: undefined: component.Metadata
+internal/sim/factory.go:27:18: registry.RegisterFactory undefined (type *component.Registry has no field or method RegisterFactory)
+internal/sim/lifecycle.go:350:10: reg.RegisterCounter undefined (type *metric.MetricsRegistry has no field or method RegisterCounter)
+internal/sim/lifecycle.go:352:10: reg.RegisterCounter undefined (type *metric.MetricsRegistry has no field or method RegisterCounter)
+internal/sim/lifecycle.go:354:10: reg.RegisterGauge undefined (type *metric.MetricsRegistry has no field or method RegisterGauge)
+internal/sim/lifecycle.go:356:10: reg.RegisterHistogram undefined (type *metric.MetricsRegistry has no field or method RegisterHistogram)
+internal/sim/lifecycle.go:358:10: reg.RegisterCounter undefined (type *metric.MetricsRegistry has no field or method RegisterCounter)
+componentregistry/register.go:49:24: source.GetFactory undefined (type *component.Registry has no field or method GetFactory)
+componentregistry/register.go:74:22: registry.RegisterFactory undefined (type *component.Registry has no field or method RegisterFactory)
+
+## Layer 3: cmd/semboids after sim and componentregistry were stubbed
+cmd/semboids/main.go:101:56: not enough arguments in call to service.MaybeStartPProf (have (bool, int); want (bool, int, *slog.Logger))
+cmd/semboids/main.go:160:27: cannot use 5 * time.Second as context.Context value in argument to configManager.Stop
+cmd/semboids/main.go:200:3: unknown field LifecycleManager in struct literal of type service.Dependencies
+
+## Layer 4: test packages with every production package compiling
+componentregistry/register_test.go:42:26: registry.GetFactory undefined (type *component.Registry has no field or method GetFactory)
+internal/api/graphstream_fanout_integration_test.go:33:18: undefined: natsclient.TestClient
+internal/api/graphstream_fanout_integration_test.go:41:19: undefined: natsclient.NewTestClient
+internal/api/graphstream_fanout_integration_test.go:41:47: undefined: natsclient.WithE2EDefaults
+internal/api/graphstream_integration_test.go:26:19: undefined: natsclient.NewTestClient
+internal/api/graphstream_integration_test.go:26:47: undefined: natsclient.WithE2EDefaults
+internal/api/service_test.go:34:38: undefined: component.Metadata
+internal/api/service_test.go:35:19: undefined: component.Metadata
+internal/api/service_test.go:74:36: undefined: component.Metadata
+internal/api/service_test.go:75:19: undefined: component.Metadata
+internal/boidgraph/clustering_spike_integration_test.go:141:19: undefined: natsclient.NewTestClient
+internal/boidgraph/clustering_spike_integration_test.go:142:14: undefined: natsclient.WithE2EDefaults
+internal/boidgraph/clustering_spike_integration_test.go:143:14: undefined: natsclient.WithStreams
+internal/boidgraph/clustering_spike_integration_test.go:143:37: undefined: natsclient.TestStreamConfig
+internal/boidgraph/clustering_spike_integration_test.go:172:30: undefined: component.PlatformMeta
+internal/boidgraph/clustering_spike_integration_test.go:86:75: undefined: natsclient.TestClient
+internal/boidgraph/debug_index_integration_test.go:25:19: undefined: natsclient.NewTestClient
+internal/boidgraph/debug_index_integration_test.go:26:14: undefined: natsclient.WithE2EDefaults
+internal/boidgraph/debug_index_integration_test.go:27:14: undefined: natsclient.WithStreams
+internal/boidgraph/debug_index_integration_test.go:27:37: undefined: natsclient.TestStreamConfig
+internal/boidgraph/debug_index_integration_test.go:44:30: undefined: component.PlatformMeta
+internal/boidgraph/lpa_unit_test.go:158:25: undefined: clustering.NewLPADetector
+internal/boidgraph/lpa_unit_test.go:89:28: c.Members undefined (type *clustering.Community has no field or method Members)
+internal/boidgraph/migration_helpers_test.go:20:21: reg.GetFactory undefined (type *component.Registry has no field or method GetFactory)
+internal/boidgraph/migration_integration_test.go:36:100: undefined: natsclient.TestStreamConfig
+internal/boidgraph/migration_integration_test.go:36:19: undefined: natsclient.NewTestClient
+internal/boidgraph/migration_integration_test.go:36:47: undefined: natsclient.WithE2EDefaults
+internal/boidgraph/migration_integration_test.go:36:77: undefined: natsclient.WithStreams
+internal/boidgraph/migration_integration_test.go:51:122: undefined: component.PlatformMeta
+internal/boidgraph/neighbor_empty_verify_test.go:48:19: undefined: natsclient.NewTestClient
+internal/boidgraph/neighbor_empty_verify_test.go:49:14: undefined: natsclient.WithE2EDefaults
+internal/boidgraph/neighbor_empty_verify_test.go:50:14: undefined: natsclient.WithStreams
+internal/boidgraph/neighbor_empty_verify_test.go:50:37: undefined: natsclient.TestStreamConfig
+internal/boidgraph/neighbor_empty_verify_test.go:74:30: undefined: component.PlatformMeta
+internal/boidgraph/probe_integration_test.go:104:30: undefined: component.PlatformMeta
+internal/boidgraph/probe_integration_test.go:75:19: undefined: natsclient.NewTestClient
+internal/boidgraph/probe_integration_test.go:76:14: undefined: natsclient.WithE2EDefaults
+internal/boidgraph/probe_integration_test.go:77:14: undefined: natsclient.WithStreams
+internal/boidgraph/probe_integration_test.go:77:37: undefined: natsclient.TestStreamConfig
+internal/boidgraph/snapshot_integration_test.go:32:19: undefined: natsclient.NewTestClient
+internal/boidgraph/snapshot_integration_test.go:33:14: undefined: natsclient.WithE2EDefaults
+internal/boidgraph/snapshot_integration_test.go:34:14: undefined: natsclient.WithStreams
+internal/boidgraph/snapshot_integration_test.go:34:37: undefined: natsclient.TestStreamConfig
+internal/boidgraph/snapshot_integration_test.go:58:30: undefined: component.PlatformMeta
+internal/sim/cull_integration_test.go:105:19: undefined: natsclient.NewTestClient
+internal/sim/cull_integration_test.go:106:14: undefined: natsclient.WithE2EDefaults
+internal/sim/cull_integration_test.go:107:14: undefined: natsclient.WithStreams
+internal/sim/cull_integration_test.go:107:37: undefined: natsclient.TestStreamConfig
+internal/sim/cull_integration_test.go:137:31: undefined: component.PlatformMeta
+internal/sim/cull_integration_test.go:139:3: unknown field LifecycleManager in struct literal of type component.Dependencies
+internal/sim/integration_test.go:22:19: undefined: natsclient.NewTestClient
+internal/sim/integration_test.go:28:99: undefined: component.PlatformMeta
+internal/sim/migration_helpers_test.go:20:21: reg.GetFactory undefined (type *component.Registry has no field or method GetFactory)
+internal/sim/roundtrip_integration_test.go:66:19: undefined: natsclient.NewTestClient
+internal/sim/roundtrip_integration_test.go:66:47: undefined: natsclient.WithE2EDefaults
+internal/sim/roundtrip_integration_test.go:84:30: undefined: component.PlatformMeta
+internal/zone/ingest_integration_test.go:25:19: undefined: natsclient.NewTestClient
+internal/zone/ingest_integration_test.go:25:47: undefined: natsclient.WithStreams
+internal/zone/ingest_integration_test.go:25:70: undefined: natsclient.TestStreamConfig
+internal/zone/ingest_integration_test.go:50:30: undefined: component.PlatformMeta
+internal/zone/migration_helpers_test.go:20:21: reg.GetFactory undefined (type *component.Registry has no field or method GetFactory)
