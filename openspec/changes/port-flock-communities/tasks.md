@@ -53,6 +53,18 @@
   archives and `AGENTS.md` (a gate file, left for a later refresh per design Non-goals).
   Done: `README.md:66` keeps LPA only as history ("until the SemEngine port").
 
+## 7. Review round 1 (codex, `Verdict: REQUEST CHANGES` at `f2798c4`)
+
+- [x] 7.1 Blocking: an overflow flock kept no record, so once a slot freed it was handed the lowest free slot and a
+  merged survivor took a third colour (`ui/src/lib/stores/graph.svelte.ts:189-194`). Fix: live overflow ids are
+  remembered and reclaim their own hash slot first; new flocks and overflow flocks whose colour is still taken then
+  take the lowest free slot. Check: vitest replays the reviewer's three-update history (flock 13 stays pink, six
+  distinct colours) and an overflow flock moving to a free slot. cp + SHA-256 mutants (no reclaim, overflow never
+  moves): detection.
+- [x] 7.2 Non-blocking, fixed here: the first batch after each open replaces the node map, so boids removed while
+  disconnected do not linger. Check: vitest with three linked nodes, reconnect, two nodes left; mutant (no clear):
+  detection.
+
 ## 6. Close
 
 - [x] 6.1 `task verify` green; PR body lists checks, mutation results and `implemented-by: claude (opus, high)`.

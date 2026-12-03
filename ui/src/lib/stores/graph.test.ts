@@ -138,6 +138,48 @@ describe("FlockPalette", () => {
   });
 });
 
+describe("FlockPalette overflow", () => {
+  // Review round 1 on PR #51: an overflow flock that survives a merge once its
+  // own (hash) colour has freed must keep that colour, not take another slot.
+  // spec: graph-pane / Live flocks keep distinct colors
+  it("lets a surviving overflow flock keep its hash colour", () => {
+    const P = "c360.semboids.sim.flock.boid.";
+    const flocks = (ids: number[], merged: Record<number, number> = {}) => {
+      const out: Record<string, string> = {};
+      for (const id of ids) {
+        const name = P + (merged[id] ?? id);
+        for (const m of ["", "a", "b"]) out[P + id + m] = name;
+      }
+      return out;
+    };
+    const p = new FlockPalette();
+    p.update(flocks([1, 2, 3, 4, 5, 6, 7, 8]));
+    expect(p.color(P + "8")).toBe("#007d79"); // slot 7, teal
+    p.update(flocks([1, 2, 3, 4, 5, 6, 7, 8, 13]));
+    expect(p.color(P + "13")).toBe("#ff7eb6"); // overflow: its hash colour, pink
+    // One batch: flocks 1 and 3 dissolve, 8 merges into 13 (13 sorts first).
+    p.update(flocks([2, 4, 5, 6, 7, 8, 13], { 8: 13 }));
+    expect(p.color(P + "13")).toBe("#ff7eb6");
+    const finals = [2, 4, 5, 6, 7, 13].map((n) => p.color(P + n));
+    expect(new Set(finals).size).toBe(6);
+  });
+
+  // spec: graph-pane / Live flocks keep distinct colors
+  it("moves an overflow flock to a free slot when its own colour stays taken", () => {
+    const p = new FlockPalette();
+    const nine: Record<string, string> = {};
+    for (let i = 0; i < 9; i++) nine[`f${i}`] = `f${i}`;
+    p.update(nine); // f8 overflows onto its hash colour
+    const ownSlot = SLOT.indexOf(communityColor("f8"));
+    // Free a slot other than f8's own: f8 takes it, so colours stay distinct.
+    const victim = [0, 1, 2, 3, 4, 5, 6, 7].find((i) => i !== ownSlot)!;
+    delete nine[`f${victim}`];
+    p.update(nine);
+    const colours = Object.values(nine).map((id) => p.color(id));
+    expect(new Set(colours).size).toBe(8);
+  });
+});
+
 describe("GraphStream reconnect", () => {
   // The backend serves 503 on /boids/graph/stream for a measured ~400ms window
   // on every start, while the shared graph view attaches. A non-200 makes the
@@ -159,6 +201,28 @@ describe("GraphStream reconnect", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // A boid removed while disconnected is absent from the next full sync and
+  // never sent as a removal, so the first batch after open replaces the map.
+  // spec: flock-communities / Watcher loss ends the stream fail-closed
+  it("replaces the node map with the first batch after a reconnect", () => {
+    const [s, es] = stream();
+    const node = (id: string, neighbors: string[]) => ({ id, x: 0, y: 0, neighbors });
+    es.onopen?.();
+    es.onmessage?.({
+      data: JSON.stringify({
+        entities: [node("b1", ["b2"]), node("b2", ["b3"]), node("b3", ["b1"])],
+      }),
+    });
+    expect(s.nodes.size).toBe(3);
+    // Same connection: increments still merge.
+    es.onmessage?.({ data: JSON.stringify({ entities: [node("b1", [])] }) });
+    expect(s.nodes.size).toBe(3);
+    // EventSource reconnects on its own; b3 was removed meanwhile.
+    es.onopen?.();
+    es.onmessage?.({ data: JSON.stringify({ entities: [node("b1", ["b2"]), node("b2", ["b1"])] }) });
+    expect([...s.nodes.keys()].sort()).toEqual(["b1", "b2"]);
   });
 
   it("leaves a retrying stream alone", () => {

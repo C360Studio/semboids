@@ -54,6 +54,7 @@ export class GraphStream {
   private esFactory: (url: string) => EventSourceLike;
   private es: EventSourceLike | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private replaceOnNextBatch = false;
 
   constructor(opts: GraphStreamOptions = {}) {
     this.url = opts.url ?? "/boids/graph/stream";
@@ -67,6 +68,10 @@ export class GraphStream {
     this.es = es;
     es.onopen = () => {
       this.status = "open";
+      // The server's first batch on every connection is a full sync; boids
+      // removed while disconnected are absent from it and never sent as
+      // removals, so it replaces the node map rather than merging into it.
+      this.replaceOnNextBatch = true;
     };
     es.onerror = () => {
       this.status = "error";
@@ -116,6 +121,10 @@ export class GraphStream {
 
   /** apply merges one batch into the reactive maps (exported for tests). */
   apply(batch: GraphBatch): void {
+    if (this.replaceOnNextBatch) {
+      this.nodes.clear();
+      this.replaceOnNextBatch = false;
+    }
     for (const e of batch.entities ?? []) {
       this.nodes.set(e.id, { id: e.id, x: e.x, y: e.y, neighbors: e.neighbors ?? [] });
     }
@@ -158,25 +167,33 @@ const NEUTRAL = "#6f6f6f";
  */
 export function communityColor(communityID: string | undefined): string {
   if (!communityID) return NEUTRAL; // neutral until assigned
+  return PALETTE[hashSlot(communityID)];
+}
+
+function hashSlot(communityID: string): number {
   let hash = 0;
   for (let i = 0; i < communityID.length; i++) {
     hash = (hash * 31 + communityID.charCodeAt(i)) | 0;
   }
-  return PALETTE[Math.abs(hash) % PALETTE.length];
+  return Math.abs(hash) % PALETTE.length;
 }
 
 /**
  * FlockPalette gives each live flock its own palette slot and keeps it for as
  * long as the flock's id persists, so two flocks never share a colour while
  * there are no more of them than slots, and a merged flock keeps the colour of
- * the id that survives. Released slots go to new ids; past the last slot, a
- * flock takes its hash colour.
+ * the id that survives. Past the last slot, a flock takes its hash colour; when
+ * that colour's slot frees, the flock claims it before any other flock picks,
+ * so it keeps the colour it was drawn in.
  */
 export class FlockPalette {
   // Plain Map: slot bookkeeping, read only through color(); the reactive
   // trigger is GraphStream.communities, assigned after update().
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
   private slots = new Map<string, number>();
+  // Live ids drawn in their hash colour because every slot was taken.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  private overflow = new Set<string>();
 
   update(assignments: Record<string, string>): void {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -184,14 +201,32 @@ export class FlockPalette {
     for (const id of this.slots.keys()) {
       if (!live.has(id)) this.slots.delete(id);
     }
+    for (const id of this.overflow) {
+      if (!live.has(id)) this.overflow.delete(id);
+    }
     // eslint-disable-next-line svelte/prefer-svelte-reactivity
     const used = new Set(this.slots.values());
+    // An overflow flock already shows its hash colour: it reclaims that slot
+    // as soon as the slot is free, ahead of every other claimant.
+    for (const id of [...this.overflow].sort()) {
+      const own = hashSlot(id);
+      if (used.has(own)) continue;
+      this.slots.set(id, own);
+      used.add(own);
+      this.overflow.delete(id);
+    }
+    // New flocks, then overflow flocks whose own colour is still taken, get
+    // the lowest free slot: distinct colours win while there is room.
     for (const id of [...live].sort()) {
       if (this.slots.has(id)) continue;
       const free = PALETTE.findIndex((_, slot) => !used.has(slot));
-      if (free === -1) continue; // overflow: hash colour
+      if (free === -1) {
+        this.overflow.add(id); // hash colour
+        continue;
+      }
       this.slots.set(id, free);
       used.add(free);
+      this.overflow.delete(id);
     }
   }
 
