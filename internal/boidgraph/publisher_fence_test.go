@@ -3,6 +3,7 @@ package boidgraph
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -201,4 +202,74 @@ func TestPublisherFenceHidesOnlyTheCulledBoid(t *testing.T) {
 			t.Fatalf("published %v, want %v", got, want)
 		}
 	}
+}
+
+// Correct (add-cull-fence D5): while boid 1's key is closed for an earlier
+// boid's reclaim, a later boid on ID 1 is in no snapshot and its emptied
+// neighbor set gets no reconcile, though both snapshots were taken after the
+// earlier boid's removal; once the key opens it publishes like boid 0. And a
+// snapshot taken before that removal stays fenced out even after the key
+// opens. Wrong: publishing on the removal watermark alone (the old delete
+// could then erase the successor), reconciling a held boid, or letting the
+// opened key carry a stale snapshot.
+//
+// spec: graph-snapshots / The publisher stops publishing a culled boid
+func TestPublisherClosedKeyHoldsALaterBoidUntilOpened(t *testing.T) {
+	t.Run("held then opened", func(t *testing.T) {
+		stream := &fakeStream{}
+		reconciler := &fakeReconciler{}
+		p := NewPublisher(stream, reconciler, "c360", "semboids", nil, nil)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go p.Run(ctx)
+
+		if err := p.Fence(ctx, 1, 1); err != nil {
+			t.Fatalf("Fence: %v", err)
+		}
+		p.CloseKey(1)
+		for tick, neighbors := range []map[uint32][]uint32{{0: {1}, 1: {0}}, nil} {
+			s := snapshotWith(uint64(tick+1), neighbors)
+			s.RemovalsApplied = 1 // the earlier boid 1 has left physics
+			p.Offer(s)
+			waitFor(t, func() bool { snaps, _, _ := p.Counts(); return snaps == uint64(tick+1) })
+		}
+		p.OpenKey(1)
+		opened := snapshotWith(3, nil)
+		opened.RemovalsApplied = 1
+		p.Offer(opened)
+		waitFor(t, func() bool { snaps, _, _ := p.Counts(); return snaps == 3 })
+
+		want := []boidTick{{0, 1}, {0, 2}, {0, 3}, {1, 3}}
+		if got := stream.recordedOrder(t); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Fatalf("published %v, want %v", got, want)
+		}
+		calls := reconciler.calls()
+		if len(calls) != 1 || calls[0].EntityID != BoidEntityID("c360", "semboids", 0) {
+			t.Fatalf("reconciles = %+v, want exactly one, for boid 0", calls)
+		}
+	})
+	t.Run("opened key keeps the removal watermark", func(t *testing.T) {
+		stream := &fakeStream{}
+		p := NewPublisher(stream, nil, "c360", "semboids", nil, nil)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go p.Run(ctx)
+
+		if err := p.Fence(ctx, 1, 1); err != nil {
+			t.Fatalf("Fence: %v", err)
+		}
+		p.CloseKey(1)
+		p.OpenKey(1)
+		p.Offer(snapshotIDs(1, 0, 1)) // taken before removal 1: the culled boid
+		waitFor(t, func() bool { snaps, _, _ := p.Counts(); return snaps == 1 })
+		later := snapshotIDs(2, 0, 1)
+		later.RemovalsApplied = 1
+		p.Offer(later)
+		waitFor(t, func() bool { snaps, _, _ := p.Counts(); return snaps == 2 })
+
+		want := []boidTick{{0, 1}, {0, 2}, {1, 2}}
+		if got := stream.recordedOrder(t); fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Fatalf("published %v, want %v", got, want)
+		}
+	})
 }

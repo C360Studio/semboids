@@ -39,6 +39,9 @@ func (f *fakeFencer) Fence(_ context.Context, id uint32, _ uint64) error {
 	return nil
 }
 
+func (f *fakeFencer) CloseKey(id uint32) { f.log.add("close " + strconv.FormatUint(uint64(id), 10)) }
+func (f *fakeFencer) OpenKey(id uint32)  { f.log.add("open " + strconv.FormatUint(uint64(id), 10)) }
+
 type fakeMarkers struct {
 	log     *fenceLog
 	ack     *jetstream.PubAck
@@ -84,7 +87,7 @@ func TestFenceReclaimFencesThenPublishesMarker(t *testing.T) {
 	markers := &fakeMarkers{log: log, ack: &jetstream.PubAck{Stream: "ENTITY", Sequence: 10}}
 	c := &Component{logger: slog.Default(), fencer: &fakeFencer{log: log}, markers: markers, reclaims: newReclaimQueue(nil)}
 
-	c.fenceReclaim(context.Background(), 7, 1, boid7)
+	c.fenceReclaim(context.Background(), 7, 1, 1, boid7)
 
 	if len(log.events) != 2 || log.events[0] != "fence 7" || log.events[1] != "publish entity.boid.fence" {
 		t.Fatalf("calls = %v, want [fence 7, publish entity.boid.fence]", log.events)
@@ -104,7 +107,7 @@ func TestFenceReclaimFencesThenPublishesMarker(t *testing.T) {
 		}
 	}
 	got := c.reclaims.list()
-	if len(got) != 1 || got[0] != (pendingReclaim{entityID: boid7, stream: "ENTITY", seq: 10}) {
+	if len(got) != 1 || got[0] != (pendingReclaim{entityID: boid7, stream: "ENTITY", seq: 10, id: 7, gen: 1}) {
 		t.Fatalf("pending = %+v, want one (boid 7, ENTITY, 10)", got)
 	}
 }
@@ -129,11 +132,11 @@ func TestPollReclaimsReleasesOnlyWhenReached(t *testing.T) {
 		wantAsked   bool
 		wantDeleted bool
 	}{
-		{"reached releases", pendingReclaim{boid7, "ENTITY", 10}, `{"reached":true}`, nil, true, true},
-		{"not reached holds", pendingReclaim{boid7, "ENTITY", 10}, `{"reached":false}`, nil, true, false},
-		{"read error holds", pendingReclaim{boid7, "ENTITY", 10}, "", errors.New("no responders"), true, false},
-		{"bad reply holds", pendingReclaim{boid7, "ENTITY", 10}, `not json`, nil, true, false},
-		{"unpublished marker holds unasked", pendingReclaim{boid7, "", 0}, `{"reached":true}`, nil, false, false},
+		{"reached releases", pendingReclaim{entityID: boid7, stream: "ENTITY", seq: 10, id: 7, gen: 1}, `{"reached":true}`, nil, true, true},
+		{"not reached holds", pendingReclaim{entityID: boid7, stream: "ENTITY", seq: 10, id: 7, gen: 1}, `{"reached":false}`, nil, true, false},
+		{"read error holds", pendingReclaim{entityID: boid7, stream: "ENTITY", seq: 10, id: 7, gen: 1}, "", errors.New("no responders"), true, false},
+		{"bad reply holds", pendingReclaim{entityID: boid7, stream: "ENTITY", seq: 10, id: 7, gen: 1}, `not json`, nil, true, false},
+		{"unpublished marker holds unasked", pendingReclaim{entityID: boid7, id: 7, gen: 1}, `{"reached":true}`, nil, false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -177,10 +180,10 @@ func TestFenceReclaimHoldsOnMarkerPublishError(t *testing.T) {
 	markers := &fakeMarkers{log: log, err: errors.New("stream unavailable")}
 	c := &Component{logger: slog.Default(), fencer: &fakeFencer{log: log}, markers: markers, reclaims: newReclaimQueue(nil)}
 
-	c.fenceReclaim(context.Background(), 7, 1, boid7)
+	c.fenceReclaim(context.Background(), 7, 1, 1, boid7)
 
 	got := c.reclaims.list()
-	if len(got) != 1 || got[0] != (pendingReclaim{entityID: boid7}) {
+	if len(got) != 1 || got[0] != (pendingReclaim{entityID: boid7, id: 7, gen: 1}) {
 		t.Fatalf("pending = %+v, want boid 7 held with no fence sequence", got)
 	}
 }
@@ -423,7 +426,7 @@ func TestFenceMetricsFollowTheReadOutcome(t *testing.T) {
 	}}
 	markers := &fakeMarkers{log: &fenceLog{}, ack: &jetstream.PubAck{Stream: "ENTITY", Sequence: 10}}
 	c, reclaimer := fenceRigUnit(t, markers, applied)
-	c.fenceReclaim(context.Background(), 7, 1, boid7)
+	c.fenceReclaim(context.Background(), 7, 1, 1, boid7)
 
 	poll := func(step string, wantPending, wantErrors float64, wantDeletes int) {
 		t.Helper()
@@ -463,7 +466,7 @@ func TestFenceMetricsOnMarkerPublishFailure(t *testing.T) {
 	applied := &scriptedApplied{}
 	markers := &fakeMarkers{log: &fenceLog{}, err: errors.New("stream unavailable")}
 	c, reclaimer := fenceRigUnit(t, markers, applied)
-	c.fenceReclaim(context.Background(), 7, 1, boid7)
+	c.fenceReclaim(context.Background(), 7, 1, 1, boid7)
 
 	for _, step := range []string{"after publish failure", "after a poll"} {
 		if got := metricValue(t, c.metrics.pending); got != 1 {

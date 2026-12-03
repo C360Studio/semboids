@@ -24,9 +24,11 @@ const (
 
 // boidFencer is the slice of boidgraph.Publisher a reclaim needs: stop
 // publishing the boid that physics removal number removal takes out, and
-// return once no batch carrying it can still start.
+// return once no batch carrying it can still start; and hold the boid's key
+// closed to a later boid on the same ID until the reclaim's lifetime ends.
 type boidFencer interface {
 	Fence(ctx context.Context, id uint32, removal uint64) error
+	keyGate
 }
 
 // markerPublisher publishes a fence marker and reports the stream sequence the
@@ -55,11 +57,14 @@ var appliedSequenceSubject = func() string {
 
 // pendingReclaim is one culled boid waiting for its fence to apply. seq 0
 // means the marker publish failed: the boid is held, never released, until
-// the next start re-fences it (design D2).
+// the next start re-fences it (design D2). id and gen name the key lifetime
+// the delete completes (design D5).
 type pendingReclaim struct {
 	entityID string
 	stream   string
 	seq      uint64
+	id       uint32
+	gen      uint64
 }
 
 // gaugeSetter is the slice of a Prometheus gauge the queue writes.
@@ -119,11 +124,11 @@ func (q *reclaimQueue) list() []pendingReclaim {
 // publisher stops carrying the boid, then one fence marker is published and
 // its stream sequence F recorded. The delete waits for the waiter to see the
 // boid applied through F (add-cull-fence D1, D2).
-func (c *Component) fenceReclaim(ctx context.Context, id uint32, removal uint64, entityID string) {
+func (c *Component) fenceReclaim(ctx context.Context, id uint32, gen, removal uint64, entityID string) {
 	if err := c.fencer.Fence(ctx, id, removal); err != nil {
 		return // shutting down; the next start's initial sync re-fences it
 	}
-	p := pendingReclaim{entityID: entityID}
+	p := pendingReclaim{entityID: entityID, id: id, gen: gen}
 	now := time.Now()
 	data, err := boidgraph.MarshalFenceMarker(entityID, strconv.FormatInt(now.UnixNano(), 10), now)
 	if err == nil {
@@ -186,8 +191,12 @@ func (c *Component) pollReclaims(ctx context.Context) {
 			continue
 		}
 		c.reclaims.remove(p.entityID)
-		key := p.entityID
-		c.drainPool.submit(ctx, func() { c.deleteEntity(ctx, key) })
+		c.drainPool.submit(ctx, func() {
+			if c.deleteEntity(ctx, p.entityID) {
+				ended, parked := c.lifetimes.deleteCompleted(p.id, p.gen, c.keyGate())
+				c.resumeSuccessor(p.id, ended, parked)
+			}
+		})
 	}
 }
 

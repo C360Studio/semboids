@@ -138,10 +138,14 @@ type Component struct {
 	buckets    bucketWaiter
 	// Cull fence (add-cull-fence): the publisher's exclusion barrier, the
 	// marker publish and graph-ingest's appliedSequence read gate each delete.
-	fencer         boidFencer
-	markers        markerPublisher
-	applied        appliedRequester
-	reclaims       *reclaimQueue
+	fencer   boidFencer
+	markers  markerPublisher
+	applied  appliedRequester
+	reclaims *reclaimQueue
+	// lifetimes is each culled key's reclaim lifetime; seedCount is the number
+	// of seed boids (IDs below it), whose Creates are never parked (D5).
+	lifetimes      keyLifetimes
+	seedCount      uint32
 	churnHzBits    atomic.Uint64
 	metrics        *lifecycleMetrics
 	cullGraceTicks int
@@ -549,7 +553,10 @@ func (c *Component) Start(ctx context.Context) error {
 		for _, b := range c.engine.Boids() {
 			initial = append(initial, b.ID)
 		}
+		c.seedCount = uint32(len(initial))
 		c.population.stageCreate(initial)
+		// Fresh spawns wait for the cull watcher's initial replay (D5).
+		c.population.holdSpawns()
 		c.workers.Go(func() { c.runSpawnCreator(ctx) })
 		c.workers.Go(func() { c.runCullWatcher(ctx) })
 		c.workers.Go(func() { c.runReclaimWaiter(ctx) })

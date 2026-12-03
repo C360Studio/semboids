@@ -114,7 +114,7 @@
 
 ## 6. Review round 2 (PR #52, codex gpt-6.2-astra high, REQUEST CHANGES at cab9c9f)
 
-- [ ] 6.1 Finding 1: reclamation and the watcher still treat a reused ID's two lifetimes as one boid. A spawn
+- [x] 6.1 Finding 1: reclamation and the watcher still treat a reused ID's two lifetimes as one boid. A spawn
   before the old delete loses its entity to the old reclaim; a spawn after it is never culled (`seen[id]` in
   `runCullWatcher`). Ruled option B (#37 issuecomment-7388807578): built in section 7 after task 1.1.
 - [x] 6.2 Finding 3: closed at 857ad63 by the ruling (section 5.3).
@@ -138,21 +138,21 @@
 
 ## 7. Reused-ID lifetimes (round 2 finding 1, option B, design D5; after task 1.1)
 
-- [ ] 7.1 Admission: in `internal/sim/{component,population,lifecycle}.go`, fresh spawns are drained and allocated
+- [x] 7.1 Admission: in `internal/sim/{component,population,lifecycle}.go`, fresh spawns are drained and allocated
   only after the cull watcher's initial replay completes; a watch that cannot start keeps them held; seeds keep
   reattachment. The predecessor's staged removal applies to the predecessor only. Check: a focused test pins the
   boot replay/admission race (spawn requested before replay completes gets no retained culled ID).
-- [ ] 7.2 Lifetimes: replace the process-long `seen[id]` with a per-key lifetime that distinguishes marker applied,
+- [x] 7.2 Lifetimes: replace the process-long `seen[id]` with a per-key lifetime that distinguishes marker applied,
   delete submitted and lifetime ended; repeated culled updates start one reclaim; the lifetime ends on a completed
   delete (success or not-found) plus the ordered KV delete/purge, in either order; stale callbacks are ignored; a
   failed read, timeout or ambiguous delete never ends it. D2's positive check, the revision-fenced delete, bounded
   conflict retry and the finding 3 metrics are unchanged. Check: focused tests for delayed watch and delayed
   delete-worker completion, each order.
-- [ ] 7.3 Held successor: the publisher keeps a key closed (snapshots and neighbor reconciles) until the sim
+- [x] 7.3 Held successor: the publisher keeps a key closed (snapshots and neighbor reconciles) until the sim
   releases it, with the removal watermark still rejecting stale snapshots afterwards; the spawn creator parks a
   closed key's Create without holding a worker, runs it on release, and treats "already managed" as a failure for a
   successor. Check: unit tests over the publisher and creator.
-- [ ] 7.4 Qualifier: extend `restartThenSpawn` (two seeds, retained culled ID 2, real allocator, watcher, creator,
+- [x] 7.4 Qualifier: extend `restartThenSpawn` (two seeds, retained culled ID 2, real allocator, watcher, creator,
   publisher and reclaimer; bounded event waits) with both spawn orderings as the boid-lifecycle scenarios state:
   - Spawn before the old delete: hold the old fence and delete, request the spawn, keep ticks and snapshots running,
     and witness an unrelated boid's progress, no successor Create or graph write for 2 and boid 2 still culled,
@@ -167,3 +167,26 @@
     and is never re-polled into a later not-found. Re-polling stays only in readiness waits (6.4, 6.5).
   Existing schedules stay. Check: mutants reopening the key early, restoring process-long `seen[id]` and re-polling
   the absence verdict report `detection`; `task verify` and the integration gate pass.
+- [x] 7.5 Built in #37 (PR #52), round 3:
+  - Admission: `populationState.holdSpawns` until the watcher's replay-end marker; removals still drain.
+  - Lifetimes: `internal/sim/lifetime.go` (`keyLifetimes`) replaces `seen[id]`. It ends a generation on a completed
+    delete (`deleteEntity` now reports success or not-found) plus the watch delete or purge, in either order, and
+    ignores a stale generation.
+  - Held successor: `Publisher.CloseKey`/`OpenKey` toggle a closed-key set under the lifetime lock. The creator parks
+    a fresh spawn on an open key and re-stages it at the end. Seeds (IDs below the seed count) are never parked.
+  - Create's "already exists" is decided by the entity's phase (`alreadyManaged`): a successor fails on any phase but
+    active (its predecessor's), and a seed or spawn reattaches. With no phase, the boid's first snapshot created the
+    entity between Create's read and its create, so Create retries and attaches. `task verify` caught that race on
+    the successor. It already existed for every fresh spawn: the old code counted it as success and left a boid with
+    no phase, which could never be culled.
+  - Tests: `TestSpawnsWaitForTheCullWatchersReplay`, `TestKeyOpensOnlyAfterDeleteAndWatchDelete` (both orders and a
+    failed delete), `TestRepeatedCulledUpdatesAreOneReclaimPerLifetime`,
+    `TestStaleDeleteCompletionCannotEndTheNextLifetime`, `TestSuccessorCreateFailsOnAlreadyManaged`,
+    `TestPublisherClosedKeyHoldsALaterBoidUntilOpened`, and the qualifier
+    `TestReusedBoidIDWaitsForItsPredecessorsDelete` (both orderings through the successor's own cull; single-read
+    verdicts, which also replace the existing schedules' final absence checks).
+  - Mutants, all `detection`: early reopen, process-long seen, no dedupe, spawns not held, admit on any entry, stale
+    generation accepted, successor accepting its predecessor's phase, a phaseless race counted as success, seeds parked,
+    failed delete completing, closed key ignored, parked Create run. In the qualifier, reopen at marker release fails
+    the spawn-before ordering (successor writes key 2 during the held delete), and a process-long seen fails it at the
+    successor's own delete.

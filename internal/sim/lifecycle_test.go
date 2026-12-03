@@ -308,11 +308,13 @@ func (f *failNTimesSpawner) Create(ctx context.Context, p lifecycle.Participant)
 // TestCreateWithRetrySurvivesSeedRace pins task 3.5: a transiently absent
 // mutation responder delays the create instead of leaving the boid
 // lifecycle-less.
+//
+// spec: boid-lifecycle / Boids are lifecycle participants
 func TestCreateWithRetrySurvivesSeedRace(t *testing.T) {
 	fake := &failNTimesSpawner{}
 	fake.failures.Store(2)
 	c := &Component{logger: slog.Default(), spawner: fake}
-	if err := c.createWithRetry(context.Background(), "c360.semboids.sim.flock.boid.1"); err != nil {
+	if err := c.createWithRetry(context.Background(), "c360.semboids.sim.flock.boid.1", false); err != nil {
 		t.Fatalf("createWithRetry = %v, want success after transient failures", err)
 	}
 	if fake.count() != 1 {
@@ -322,11 +324,13 @@ func TestCreateWithRetrySurvivesSeedRace(t *testing.T) {
 
 // TestCreateWithRetryExhaustsBound pins the failure surface: a persistent
 // error is returned exactly once, after the bounded attempts.
+//
+// spec: boid-lifecycle / Boids are lifecycle participants
 func TestCreateWithRetryExhaustsBound(t *testing.T) {
 	fake := &failNTimesSpawner{}
 	fake.failures.Store(int32(createRetries) + 3)
 	c := &Component{logger: slog.Default(), spawner: fake}
-	if err := c.createWithRetry(context.Background(), "c360.semboids.sim.flock.boid.2"); err == nil {
+	if err := c.createWithRetry(context.Background(), "c360.semboids.sim.flock.boid.2", false); err == nil {
 		t.Fatal("createWithRetry = nil, want error at exhaustion")
 	}
 	if fake.count() != 0 {
@@ -347,10 +351,12 @@ func (f *alreadyManagedSpawner) Create(context.Context, lifecycle.Participant) e
 // re-seeded boid that is already a managed participant is success on the
 // first attempt — no retry churn, no warn, and the spawn counts so the
 // active gauge tracks the live flock.
+//
+// spec: boid-lifecycle / Boids are lifecycle participants
 func TestCreateTreatsAlreadyManagedAsSuccess(t *testing.T) {
 	fake := &alreadyManagedSpawner{}
 	c := &Component{logger: slog.Default(), spawner: fake}
-	if err := c.createWithRetry(context.Background(), "c360.semboids.sim.flock.boid.3"); err != nil {
+	if err := c.createWithRetry(context.Background(), "c360.semboids.sim.flock.boid.3", false); err != nil {
 		t.Fatalf("createWithRetry = %v, want success for already-managed", err)
 	}
 	if got := fake.calls.Load(); got != 1 {

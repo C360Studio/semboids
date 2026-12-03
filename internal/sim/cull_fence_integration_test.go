@@ -352,10 +352,10 @@ func (r *fenceRig) burst(t *testing.T, ctx context.Context, ids []uint32, neighb
 	}
 }
 
-// entity reads boid id's entity, reporting false only on a classified
-// not-found. Any other read error is an unanswered read, not absence: it is
-// retried within ctx, so a request timeout under load is neither a failure
-// nor taken for absence.
+// entity is a readiness read of boid id's entity, reporting false only on a
+// classified not-found. Any other read error is an unanswered read, not
+// absence: it is retried within ctx, so a request timeout under load is
+// neither a failure nor taken for absence. Absence verdicts use readVerdict.
 func (r *fenceRig) entity(t *testing.T, ctx context.Context, id uint32) (graph.EntityState, bool) {
 	t.Helper()
 	for {
@@ -496,7 +496,7 @@ func heldSchedule(negativeControl bool) func(t *testing.T, burst int) string {
 				return
 			}
 		})
-		r.c.fenceReclaim(ctx, 1, 1, fenceKey(1))
+		r.c.fenceReclaim(ctx, 1, 1, 1, fenceKey(1))
 		// The other lane acks inputs newer than the held snapshot, which is
 		// what moves the floor past a delivery JetStream gave up on. A probe
 		// pulled while graph-ingest's consume callback waits for room on the
@@ -522,7 +522,7 @@ func heldSchedule(negativeControl bool) func(t *testing.T, burst int) string {
 		sampling.Wait()
 
 		atDelete, _ := r.witness.deletedFrom(fenceKey(1))
-		after, present := r.entity(t, ctx, 1)
+		after, present := readVerdict(t, ctx, r.mutations, 1)
 		if hasX(atDelete, 777) || hasX(after, 777) {
 			heldSeen.Store(true)
 		}
@@ -583,7 +583,7 @@ func lateSchedule(t *testing.T, burst int) string {
 
 	r.burst(t, ctx, fillers[:burst], burst/10)
 	older := r.publish(t, ctx, snapshotBytes(t, 1, 777, 0))
-	r.c.fenceReclaim(ctx, 1, 1, fenceKey(1))
+	r.c.fenceReclaim(ctx, 1, 1, 1, fenceKey(1))
 	r.burst(t, ctx, fillers[burst:2*burst], burst/10)
 	// The outcome is judged before the log classifies the attempt: the
 	// delete's own result is awaited (the stream drain does not join its
@@ -593,7 +593,7 @@ func lateSchedule(t *testing.T, burst int) string {
 	r.witness.awaitDeleted(t, ctx, fenceKey(1))
 	r.drain(t, ctx, 1, fillers[2*burst])
 	absent, seen := r.logs.late(fenceKey(1), older)
-	if after, present := r.entity(t, ctx, 1); present {
+	if after, present := readVerdict(t, ctx, r.mutations, 1); present {
 		t.Fatalf("boid 1 recreated after its delete (late-path log seen=%v absent=%v): %+v", seen, absent, after.Triples)
 	}
 	if !seen {
@@ -637,11 +637,12 @@ func lifecycleOnlySchedule(beforeWatcher bool) func(t *testing.T, _ int) string 
 			cull()
 		}
 
-		until(t, ctx, "boid reclaimed", func() bool { _, ok := r.entity(t, ctx, id); return !ok })
-		atDelete, deleted := r.witness.deletedFrom(fenceKey(id))
-		if !deleted {
-			t.Fatal("boid absent but the sim issued no delete")
+		r.witness.awaitDeleted(t, ctx, fenceKey(id))
+		r.drain(t, ctx, id, laneIDs(id, true, 1000, 1)[0])
+		if after, present := readVerdict(t, ctx, r.mutations, id); present {
+			t.Fatalf("boid %d present after its reclaim: %+v", id, after.Triples)
 		}
+		atDelete, _ := r.witness.deletedFrom(fenceKey(id))
 		if len(objects(atDelete, boidgraph.FencePredicate)) != 1 {
 			t.Fatalf("delete issued before the fence marker applied: %+v", atDelete.Triples)
 		}
@@ -655,100 +656,360 @@ func lifecycleOnlySchedule(beforeWatcher bool) func(t *testing.T, _ int) string 
 	}
 }
 
-// restartThenSpawn extends schedule (4) through a later spawn (review round
-// 1, finding 1): the real sim restarts seeded with boids 0 and 1 against a
-// retained culled entry for boid 2, fences and reclaims it, and then spawns a
-// boid the fresh allocator hands ID 2. Every live boid, the new 2 included,
-// must reach the graph with position facts.
-func restartThenSpawn(t *testing.T, _ int) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+// readVerdict is an absence verdict: one authoritative read. A classified
+// not-found is absent; any other read error fails the check, so a transport
+// failure is never re-polled into a later not-found (task 7.4).
+func readVerdict(t *testing.T, ctx context.Context, mutations *projection.MutationClient, id uint32) (graph.EntityState, bool) {
+	t.Helper()
+	exact, err := mutations.ReadAuthoritative(ctx, fenceKey(id))
+	if err == nil {
+		return *exact.Entity, true
+	}
+	var me *projection.MutationError
+	if errors.As(err, &me) && me.Kind == projection.MutationNotFound {
+		return graph.EntityState{}, false
+	}
+	t.Fatalf("absence verdict for %s: %v", fenceKey(id), err)
+	return graph.EntityState{}, false
+}
+
+// within is until with its own bound, so a stuck step fails in seconds.
+func within(t *testing.T, ctx context.Context, d time.Duration, what string, ready func() bool) {
+	t.Helper()
+	stepCtx, cancel := context.WithTimeout(ctx, d)
 	defer cancel()
-	nc := natstest.New(t)
-	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
-	reg := payloadregistry.New()
-	if err := payloads.Register(reg); err != nil {
-		t.Fatal(err)
+	until(t, stepCtx, what, ready)
+}
+
+// heldReclaimer is the sim's reclaimer seen by the restart schedules: it
+// counts each key's successful deletes and, while armed for a key, holds that
+// key's next Delete until released.
+type heldReclaimer struct {
+	inner   entityReclaimer
+	mu      sync.Mutex
+	holdKey string
+	entered chan struct{}
+	release chan struct{}
+	ok      map[string]int
+}
+
+func (h *heldReclaimer) ReadAuthoritative(ctx context.Context, id string) (*graph.ExactEntity, error) {
+	return h.inner.ReadAuthoritative(ctx, id)
+}
+
+func (h *heldReclaimer) Delete(ctx context.Context, req projection.DeleteMutation) (projection.MutationReceipt, error) {
+	h.mu.Lock()
+	held := h.holdKey == req.EntityID
+	if held {
+		h.holdKey = ""
 	}
-	mgr := lifecycle.NewManager(nc, slog.Default())
-	if err := mgr.Register(boidgraph.BoidWorkflow()); err != nil {
-		t.Fatal(err)
+	h.mu.Unlock()
+	if held {
+		close(h.entered)
+		<-h.release
 	}
-	registry := component.NewRegistry()
-	if err := graphingest.Register(registry); err != nil {
-		t.Fatal(err)
+	receipt, err := h.inner.Delete(ctx, req)
+	if err == nil {
+		h.mu.Lock()
+		h.ok[req.EntityID]++
+		h.mu.Unlock()
 	}
-	if err := RegisterWithFactory(registry, NewFactory(mgr)); err != nil {
-		t.Fatal(err)
+	return receipt, err
+}
+
+func (h *heldReclaimer) deletes(key string) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.ok[key]
+}
+
+// countingSpawner counts each key's Create calls and successes.
+type countingSpawner struct {
+	inner     boidSpawner
+	mu        sync.Mutex
+	calls, ok map[string]int
+}
+
+func (s *countingSpawner) Create(ctx context.Context, p lifecycle.Participant) error {
+	err := s.inner.Create(ctx, p)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.calls[p.EntityID()]++
+	if err == nil {
+		s.ok[p.EntityID()]++
 	}
-	deps := component.Dependencies{NATSClient: nc, PayloadRegistry: reg, Logger: slog.Default(),
-		Platform: types.PlatformMeta{Org: fenceOrg, Platform: fencePlatform}}
-	startLifecycleComponent(t, ctx, registry, deps, "graph-ingest-restart", "graph-ingest", map[string]any{
-		"ports": map[string]any{
-			"inputs": []map[string]any{
-				{"name": "entity_stream", "config": map[string]any{"kind": "jetstream", "stream_name": "ENTITY", "subjects": []any{"entity.>"}}},
-				{"name": "graph_mutations", "required": true, "config": map[string]any{"kind": "nats-request", "subject": "graph.mutation.>", "interface": map[string]any{"type": "semengine.graph.mutation", "version": "v1"}}},
-			},
-			"outputs": []map[string]any{{"name": "entity_states", "config": map[string]any{"kind": "kv-write", "bucket": "ENTITY_STATES"}}},
-		},
-	})
-	mutations, err := projection.NewMutationClient(projection.MutationClientConfig{NATS: nc, Contracts: []projection.Contract{boidgraph.NeighborContract()}})
-	if err != nil {
-		t.Fatal(err)
+	return err
+}
+
+func (s *countingSpawner) counts(key string) (calls, ok int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.calls[key], s.ok[key]
+}
+
+// recordingFencer records each Fence's (id, removal) and passes everything
+// through to the sim's publisher.
+type recordingFencer struct {
+	boidFencer
+	mu     sync.Mutex
+	fences map[uint32][]uint64
+}
+
+func (f *recordingFencer) Fence(ctx context.Context, id uint32, removal uint64) error {
+	err := f.boidFencer.Fence(ctx, id, removal)
+	if err == nil {
+		f.mu.Lock()
+		f.fences[id] = append(f.fences[id], removal)
+		f.mu.Unlock()
 	}
-	// read reports present, absent (only a classified not-found), or unknown
-	// (any other error), so a transport failure never passes for absence.
-	read := func(id uint32) (s graph.EntityState, present, absent bool) {
-		exact, err := mutations.ReadAuthoritative(ctx, fenceKey(id))
-		if err == nil {
-			return *exact.Entity, true, false
+	return err
+}
+
+func (f *recordingFencer) removals(id uint32) []uint64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]uint64(nil), f.fences[id]...)
+}
+
+// countingMarkers counts the fence markers published per entity.
+type countingMarkers struct {
+	inner markerPublisher
+	mu    sync.Mutex
+	n     map[string]int
+}
+
+func (m *countingMarkers) PublishToStreamWithAck(ctx context.Context, subject string, data []byte) (*jetstream.PubAck, error) {
+	ack, err := m.inner.PublishToStreamWithAck(ctx, subject, data)
+	var wire struct {
+		Payload struct {
+			EntityID string `json:"entity_id"`
+		} `json:"payload"`
+	}
+	if err == nil && json.Unmarshal(data, &wire) == nil {
+		m.mu.Lock()
+		m.n[wire.Payload.EntityID]++
+		m.mu.Unlock()
+	}
+	return ack, err
+}
+
+func (m *countingMarkers) count(key string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.n[key]
+}
+
+// liveBoids is the physics population as of the tick loop's last applied
+// drain, read under the population lock (the engine is the tick loop's).
+func liveBoids(c *Component) int {
+	c.population.mu.Lock()
+	defer c.population.mu.Unlock()
+	return c.population.live
+}
+
+// phase returns s's lifecycle phase, "" without one.
+func phase(s graph.EntityState) string {
+	for _, o := range objects(s, boidgraph.BoidPhasePredicate) {
+		if p, ok := o.(string); ok {
+			return p
 		}
-		var me *projection.MutationError
-		return graph.EntityState{}, false, errors.As(err, &me) && me.Kind == projection.MutationNotFound
-	}
-
-	// The previous process's retained culled entry, lifecycle facts only.
-	if err := mgr.Create(ctx, boidgraph.NewBoidLifecycle(fenceKey(2))); err != nil {
-		t.Fatal(err)
-	}
-	if err := mgr.Transition(ctx, boidgraph.BoidWorkflowName, fenceKey(2), boidgraph.PhaseCulled,
-		lifecycle.TransitionSourceRule, "previous process"); err != nil {
-		t.Fatal(err)
-	}
-
-	simCfg, err := json.Marshal(map[string]any{"boids": 2, "max_boids": 10, "tick_hz": 30, "graph_hz": 10, "seed": 7})
-	if err != nil {
-		t.Fatal(err)
-	}
-	inst, err := createTestComponent(registry, "sim-restart", types.ComponentConfig{
-		Type: types.ComponentTypeInput, Name: "sim", Enabled: true, Config: simCfg,
-	}, deps)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sim := inst.(*Component)
-	if err := sim.Initialize(); err != nil {
-		t.Fatal(err)
-	}
-	if err := sim.Start(ctx); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = sim.Stop(testStopContext(t)) })
-	until(t, ctx, "retained boid 2 reclaimed", func() bool { _, _, absent := read(2); return absent })
-
-	if sim.SpawnBoids(1) != 1 {
-		t.Fatal("spawn refused")
-	}
-	// Boid 2 was absent when the spawn was staged, and the fresh allocator
-	// hands the spawn ID 2 (seeds 0 and 1), so position facts for 2 can only
-	// come from the new live boid. The graph is read, not the engine, which
-	// only the tick loop may touch.
-	for _, id := range []uint32{0, 1, 2} {
-		until(t, ctx, fmt.Sprintf("live boid %d publishes position facts", id), func() bool {
-			s, present, _ := read(id)
-			return present && len(objects(s, "flock.position.x")) == 1
-		})
 	}
 	return ""
+}
+
+// restartSpawnSchedule extends schedule (4) through a successor (option B,
+// design D5): the real sim restarts seeded with boids 0 and 1 against a
+// retained lifecycle-only culled entry for boid 2, and a fresh spawn is handed
+// ID 2 either before the retained boid's delete has completed or after it was
+// witnessed and the boid is authoritatively absent. The successor must stay
+// out of lifecycle and the graph until that delete completes, then become
+// active with fresh positions; culled in turn, it gets its own removal,
+// marker and delete and ends authoritatively absent.
+func restartSpawnSchedule(spawnBeforeDelete bool) func(t *testing.T, _ int) string {
+	return func(t *testing.T, _ int) string {
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		nc := natstest.New(t)
+		natstest.CreateStream(t, nc, "ENTITY", "entity.>")
+		reg := payloadregistry.New()
+		if err := payloads.Register(reg); err != nil {
+			t.Fatal(err)
+		}
+		mgr := lifecycle.NewManager(nc, slog.Default())
+		if err := mgr.Register(boidgraph.BoidWorkflow()); err != nil {
+			t.Fatal(err)
+		}
+		registry := component.NewRegistry()
+		if err := graphingest.Register(registry); err != nil {
+			t.Fatal(err)
+		}
+		if err := RegisterWithFactory(registry, NewFactory(mgr)); err != nil {
+			t.Fatal(err)
+		}
+		deps := component.Dependencies{NATSClient: nc, PayloadRegistry: reg, Logger: slog.Default(),
+			Platform: types.PlatformMeta{Org: fenceOrg, Platform: fencePlatform}}
+		startLifecycleComponent(t, ctx, registry, deps, "graph-ingest-restart", "graph-ingest", map[string]any{
+			"ports": map[string]any{
+				"inputs": []map[string]any{
+					{"name": "entity_stream", "config": map[string]any{"kind": "jetstream", "stream_name": "ENTITY", "subjects": []any{"entity.>"}}},
+					{"name": "graph_mutations", "required": true, "config": map[string]any{"kind": "nats-request", "subject": "graph.mutation.>", "interface": map[string]any{"type": "semengine.graph.mutation", "version": "v1"}}},
+				},
+				"outputs": []map[string]any{{"name": "entity_states", "config": map[string]any{"kind": "kv-write", "bucket": "ENTITY_STATES"}}},
+			},
+		})
+		mutations, err := projection.NewMutationClient(projection.MutationClientConfig{NATS: nc, Contracts: []projection.Contract{boidgraph.NeighborContract()}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		js, err := nc.JetStream()
+		if err != nil {
+			t.Fatal(err)
+		}
+		stream, err := js.Stream(ctx, "ENTITY")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// drained is a readiness wait: graph-ingest holds nothing undelivered
+		// or unacknowledged.
+		drained := func() bool {
+			for name := range stream.ConsumerNames(ctx).Name() {
+				c, err := stream.Consumer(ctx, name)
+				if err != nil {
+					return false
+				}
+				info, err := c.Info(ctx)
+				if err != nil || info.NumPending != 0 || info.NumAckPending != 0 {
+					return false
+				}
+			}
+			return true
+		}
+		// read is for readiness waits only: present, or not yet.
+		read := func(id uint32) (graph.EntityState, bool) {
+			exact, err := mutations.ReadAuthoritative(ctx, fenceKey(id))
+			if err != nil {
+				return graph.EntityState{}, false
+			}
+			return *exact.Entity, true
+		}
+		key2 := fenceKey(2)
+
+		// The previous process's retained culled entry, lifecycle facts only:
+		// any position fact on key 2 is the successor's.
+		if err := mgr.Create(ctx, boidgraph.NewBoidLifecycle(key2)); err != nil {
+			t.Fatal(err)
+		}
+		if err := mgr.Transition(ctx, boidgraph.BoidWorkflowName, key2, boidgraph.PhaseCulled,
+			lifecycle.TransitionSourceRule, "previous process"); err != nil {
+			t.Fatal(err)
+		}
+
+		simCfg, err := json.Marshal(map[string]any{"boids": 2, "max_boids": 10, "tick_hz": 30, "graph_hz": 10, "seed": 7})
+		if err != nil {
+			t.Fatal(err)
+		}
+		inst, err := createTestComponent(registry, "sim-restart", types.ComponentConfig{
+			Type: types.ComponentTypeInput, Name: "sim", Enabled: true, Config: simCfg,
+		}, deps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sim := inst.(*Component)
+		if err := sim.Initialize(); err != nil {
+			t.Fatal(err)
+		}
+		reclaimer := &heldReclaimer{inner: sim.reclaimer, ok: map[string]int{}}
+		if spawnBeforeDelete {
+			reclaimer.holdKey, reclaimer.entered, reclaimer.release = key2, make(chan struct{}), make(chan struct{})
+		}
+		spawner := &countingSpawner{inner: sim.spawner, calls: map[string]int{}, ok: map[string]int{}}
+		fencer := &recordingFencer{boidFencer: sim.fencer, fences: map[uint32][]uint64{}}
+		markers := &countingMarkers{inner: sim.markers, n: map[string]int{}}
+		sim.reclaimer, sim.spawner, sim.fencer, sim.markers = reclaimer, spawner, fencer, markers
+		if err := sim.Start(ctx); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = sim.Stop(testStopContext(t)) })
+
+		if spawnBeforeDelete {
+			if sim.SpawnBoids(1) != 1 {
+				t.Fatal("spawn refused")
+			}
+			// The marker has applied and the delete was issued; it is held.
+			select {
+			case <-reclaimer.entered:
+			case <-ctx.Done():
+				t.Fatal("the retained boid 2's delete was never issued")
+			}
+			within(t, ctx, 20*time.Second, "the successor flies (3 boids in physics)", func() bool { return liveBoids(sim) == 3 })
+			// While the delete is held, boid 0 keeps moving in the graph and
+			// key 2 stays the retained culled boid: no Create, no position.
+			var xs []any
+			within(t, ctx, 20*time.Second, "boid 0 publishes three positions", func() bool {
+				s, ok := read(0)
+				if ok {
+					if x := objects(s, "flock.position.x"); len(x) == 1 && (len(xs) == 0 || x[0] != xs[len(xs)-1]) {
+						xs = append(xs, x[0])
+					}
+				}
+				return len(xs) >= 3
+			})
+			held, present := readVerdict(t, ctx, mutations, 2)
+			if !present || phase(held) != boidgraph.PhaseCulled || len(objects(held, "flock.position.x")) != 0 {
+				t.Fatalf("key 2 during the held delete: present=%v %+v; want the retained culled boid, no position", present, held.Triples)
+			}
+			if calls, _ := spawner.counts(key2); calls != 0 {
+				t.Fatalf("successor Creates while the delete is held = %d, want 0", calls)
+			}
+			close(reclaimer.release)
+		} else {
+			within(t, ctx, 20*time.Second, "the retained boid 2's delete succeeds", func() bool { return reclaimer.deletes(key2) == 1 })
+			within(t, ctx, 20*time.Second, "graph-ingest drained", drained)
+			if _, present := readVerdict(t, ctx, mutations, 2); present {
+				t.Fatal("retained boid 2 present after its witnessed delete")
+			}
+			if sim.SpawnBoids(1) != 1 {
+				t.Fatal("spawn refused")
+			}
+		}
+
+		// The successor at ID 2 is admitted: one successful Create, active,
+		// with fresh positions.
+		within(t, ctx, 20*time.Second, "the successor is created at ID 2", func() bool { _, ok := spawner.counts(key2); return ok == 1 })
+		within(t, ctx, 20*time.Second, "the successor is active with a position", func() bool {
+			s, ok := read(2)
+			return ok && phase(s) == boidgraph.PhaseActive && len(objects(s, "flock.position.x")) == 1
+		})
+		first := fencer.removals(2)
+		if len(first) != 1 || reclaimer.deletes(key2) != 1 || markers.count(key2) != 1 {
+			t.Fatalf("retained boid 2's lifetime: removals %v deletes %d markers %d; want one each",
+				first, reclaimer.deletes(key2), markers.count(key2))
+		}
+
+		// Stop periodic snapshots, then cull the successor. The marker's own
+		// write repeats the culled update within the lifetime.
+		if err := sim.SetGraphHz(0); err != nil {
+			t.Fatal(err)
+		}
+		if err := mgr.Transition(ctx, boidgraph.BoidWorkflowName, key2, boidgraph.PhaseCulled,
+			lifecycle.TransitionSourceRule, "qualifier cull of the successor"); err != nil {
+			t.Fatal(err)
+		}
+		within(t, ctx, 20*time.Second, "the successor's own delete succeeds", func() bool { return reclaimer.deletes(key2) == 2 })
+		within(t, ctx, 20*time.Second, "the successor leaves physics", func() bool { return liveBoids(sim) == 2 })
+		removals := fencer.removals(2)
+		if len(removals) != 2 || removals[1] <= removals[0] || sim.population.removalsApplied() < removals[1] {
+			t.Fatalf("removals for ID 2 = %v (applied %d); want a second, later removal, applied", removals, sim.population.removalsApplied())
+		}
+		within(t, ctx, 20*time.Second, "graph-ingest drained", drained)
+		if s, present := readVerdict(t, ctx, mutations, 2); present {
+			t.Fatalf("the successor is present after its reclaim: %+v", s.Triples)
+		}
+		if markers.count(key2) != 2 || reclaimer.deletes(key2) != 2 {
+			t.Fatalf("markers %d deletes %d for ID 2; want 2 and 2 (one per lifetime)", markers.count(key2), reclaimer.deletes(key2))
+		}
+		return ""
+	}
 }
 
 // spec: boid-lifecycle / Reclamation waits until no queued snapshot can recreate the boid
@@ -759,5 +1020,12 @@ func TestReclaimedBoidRejectsDelayedPreCullSnapshot(t *testing.T) {
 	attempt(t, "delayed-past-fence", lateSchedule)
 	attempt(t, "no-snapshot-dial-zero", lifecycleOnlySchedule(false))
 	attempt(t, "restart-lifecycle-only", lifecycleOnlySchedule(true))
-	attempt(t, "restart-then-spawn-reuses-id", restartThenSpawn)
+}
+
+// spec: boid-lifecycle / A spawn reusing a culled boid's ID waits for its delete
+// spec: boid-lifecycle / A reused boid ID is reclaimed once per lifetime
+// spec: graph-snapshots / The publisher stops publishing a culled boid
+func TestReusedBoidIDWaitsForItsPredecessorsDelete(t *testing.T) {
+	attempt(t, "spawn-before-old-delete", restartSpawnSchedule(true))
+	attempt(t, "spawn-after-old-delete", restartSpawnSchedule(false))
 }
