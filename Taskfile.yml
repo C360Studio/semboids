@@ -112,7 +112,7 @@ tasks:
       - scripts/verify.sh
 
   sweep:
-    desc: "One load-dial sweep point against a running stack (HZ=<n> [WINDOW=90] [WARMUP=30] [BOIDS=200])"
+    desc: "One load-dial sweep point against a running stack (HZ=<n> [WINDOW=90] [WARMUP=30] [BOIDS=200]); exits 3 on an invalid (physics-starved) window"
     requires:
       vars: [HZ]
     cmds:
