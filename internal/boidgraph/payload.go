@@ -63,7 +63,7 @@ func (e *Entity) Triples() []message.Triple {
 			Subject:    entityID,
 			Predicate:  predicate,
 			Object:     object,
-			Source:     "semboids-sim",
+			Source:     SnapshotSource,
 			Timestamp:  e.ObservedAt,
 			Confidence: 1.0,
 		}
