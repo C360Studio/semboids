@@ -14,6 +14,10 @@ Approving accepts the recommended option of each decision unless you name anothe
   by being culled, as today.
 - When spawn requests or the churn dial would push the flock past a ceiling (1000 boids unless configured), the extra
   boids are not added and a counter says how many were refused, so a load run cannot grow the flock without limit.
+- When you ask for a spawn wave, the answer says how many boids you asked for, how many were added and how many
+  were refused, and a fully refused wave is still a normal answer rather than an error.
+- Health waits in proportion to the tick rate: a slow-ticking simulator is judged over several of its own ticks, so a
+  punctual slow loop stays healthy and a stalled one is flagged.
 
 ## Why
 
@@ -24,14 +28,15 @@ the measuring is fixed before qualification (#30) measures.
 
 ## What Changes
 
-- The tick loop measures its achieved tick rate and the ticks the ticker dropped; `Health()` and `DataFlow()` report
-  measured values, and three Prometheus series expose them.
+- The tick loop measures its achieved tick rate and the ticks the ticker dropped over windows scaled to the tick
+  period; `Health()` and `DataFlow()` report measured values, and three Prometheus series expose them.
 - The sweep reads the simulator's own tick counters alongside the frames it observes, and exits non-zero on an
   invalid window after printing the summary.
 - The boid workflow keeps two phases, `active → culled`.
-- A `max_boids` configuration ceiling bounds spawn waves and churn; refused boids are counted.
+- A `max_boids` configuration ceiling bounds spawn waves and churn; refused boids are counted, and the spawn
+  endpoint answers requested, admitted and refused counts.
 - Specs: `flock-physics` (ADDED), `ingest-telemetry` (MODIFIED), `boid-lifecycle` (MODIFIED), `population-control`
-  (ADDED, MODIFIED).
+  (ADDED, MODIFIED: spawn and churn).
 
 ## Physics hot path
 
