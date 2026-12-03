@@ -16,6 +16,7 @@ import (
 	"os/signal"
 	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -99,6 +100,11 @@ func run() error {
 	// Either --debug or --pprof arms it; --pprof leaves log level alone so a
 	// campaign profile isn't dominated by DEBUG-log write overhead.
 	pprofServer := service.MaybeStartPProf(cliCfg.Debug || cliCfg.PProf, cliCfg.DebugPort, slog.Default())
+	// Released on every exit from run. Once NATS is up, the broker's deferred
+	// close calls it first, so a full boot stops services, then configuration,
+	// then the profiler, then the broker connection (design D6).
+	stopPProf := sync.OnceFunc(func() { shutdownBounded("pprof server", pprofServer.Shutdown) })
+	defer stopPProf()
 
 	cfg, err := loadConfig(cliCfg.ConfigPath)
 	if err != nil {
@@ -134,13 +140,9 @@ func run() error {
 		return err
 	}
 	defer func() {
-		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		natsClient.Close(closeCtx)
+		stopPProf()
+		closeNATS(natsClient)
 	}()
-	// Deferred after the NATS close so it runs before it: services stop, then
-	// configuration, then the profiler, then the broker connection (design D6).
-	defer shutdownBounded("pprof server", pprofServer.Shutdown)
 
 	// Ensure JetStream streams (system streams + the ENTITY stream that
 	// carries zone entities to graph-ingest).
@@ -341,9 +343,7 @@ func connectToNATS(ctx context.Context, cfg *config.Config, registry *metric.Met
 	connected := false
 	defer func() {
 		if !connected {
-			closeCtx, closeCancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer closeCancel()
-			natsClient.Close(closeCtx)
+			closeNATS(natsClient)
 		}
 	}()
 	if err := natsClient.Connect(ctx); err != nil {
@@ -468,6 +468,12 @@ func shutdownBounded(name string, shutdown func(context.Context) error) {
 	if err := shutdown(ctx); err != nil {
 		slog.Warn("shutdown failed", "component", name, "error", err)
 	}
+}
+
+// closeNATS closes the broker connection with a bounded budget and logs a
+// failure naming NATS and its cause.
+func closeNATS(client interface{ Close(context.Context) error }) {
+	shutdownBounded("NATS client", client.Close)
 }
 
 // serviceLifecycle is the host-owned start/stop boundary, kept narrow so tests

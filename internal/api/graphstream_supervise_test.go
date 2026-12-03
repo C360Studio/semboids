@@ -109,8 +109,12 @@ func TestGraphViewsKeepALostViewWithoutReplacingIt(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	var lost *graphview.View[graphEntity]
 	for lost == nil && time.Now().Before(deadline) {
-		if v := views.entityView(); v != nil && errors.Is(v.WaitCaughtUp(context.Background()), graphview.ErrWatcherLost) {
-			lost = v
+		if v := views.entityView(); v != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+			if errors.Is(v.WaitCaughtUp(ctx), graphview.ErrWatcherLost) {
+				lost = v
+			}
+			cancel()
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -138,7 +142,7 @@ func TestGraphViewsStopJoinsARunningView(t *testing.T) {
 		t.Fatalf("stop=%v, want nil", err)
 	}
 	// Run has returned: the view is stopped, not live and not lost.
-	if err := view.WaitCaughtUp(context.Background()); !errors.Is(err, graphview.ErrViewStopped) {
+	if err := view.WaitCaughtUp(testStopContext(t)); !errors.Is(err, graphview.ErrViewStopped) {
 		t.Fatalf("WaitCaughtUp after stop=%v, want ErrViewStopped", err)
 	}
 }
@@ -155,8 +159,12 @@ func TestGraphViewsUnpublishAViewWhoseWatchFailedToOpen(t *testing.T) {
 	}), quiet(), newViewMetrics(nil), time.Hour) // no retry inside the test
 	defer func() { _ = views.stop(testStopContext(t)) }()
 
-	<-watchAllCalled // the view was published before Run opened the watch
 	deadline := time.Now().Add(5 * time.Second)
+	select {
+	case <-watchAllCalled: // the view was published before Run opened the watch
+	case <-time.After(time.Until(deadline)):
+		t.Fatal("the supervisor never opened the watch")
+	}
 	for views.entityView() != nil {
 		if time.Now().After(deadline) {
 			t.Fatal("a view whose watch never opened stayed published until the retry")

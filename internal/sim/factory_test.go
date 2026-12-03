@@ -33,3 +33,14 @@ func TestFactoryGivesTheSimTheHostsManager(t *testing.T) {
 		}
 	})
 }
+
+// spec: migration-qualification / The host owns substrate work it starts on SemEngine
+func TestNewComponentRefusalReturnsANilComponent(t *testing.T) {
+	d, err := NewComponent(json.RawMessage(`{`), component.Dependencies{})
+	if err == nil {
+		t.Fatal("malformed config accepted")
+	}
+	if d != nil {
+		t.Fatalf("component = %#v, want a nil interface beside the error", d)
+	}
+}

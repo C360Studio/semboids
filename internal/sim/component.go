@@ -169,7 +169,11 @@ type Component struct {
 // NewComponent creates the sim component from raw JSON config, with no lifecycle
 // manager (spawn and cull off); NewFactory supplies one.
 func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (component.Discoverable, error) {
-	return newComponent(rawConfig, deps)
+	c, err := newComponent(rawConfig, deps)
+	if err != nil {
+		return nil, err // a nil *Component in the interface would read as a component
+	}
+	return c, nil
 }
 
 func newComponent(rawConfig json.RawMessage, deps component.Dependencies) (*Component, error) {

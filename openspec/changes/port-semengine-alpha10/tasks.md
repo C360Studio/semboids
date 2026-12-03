@@ -59,6 +59,19 @@
   Done: plain 292 → 299 (lost 1, the deleted LPA test; new 8); integration 312 → 315 passes + 4 skips (lost 5, all in
   5.2; new 8); zero failures.
 
-## 7. Close
+## 7. Review round 1 (REQUEST CHANGES at `398b0eb`, PR #47 comment 7366014471)
 
-- [ ] 7.1 After the approving review record, archive this change in a document-only commit.
+- [x] 7.1 Release the profiler on every exit from `run` (`cmd/semboids/main.go:101,143`): a `sync.OnceFunc` deferred
+  right after `MaybeStartPProf`, which the broker's deferred close also calls first, keeping D6's order. Check:
+  `TestEarlyExitReleasesTheProfilerPort` rebinds the port after a config-read failure; dropping the early defer:
+  `detection`.
+- [x] 7.2 Route both broker closes through `closeNATS` → `shutdownBounded` (`main.go:139,346`). Check:
+  `TestCloseNATSLogsNATSAndCause` with a sentinel close error; discarding the error: `detection`.
+- [x] 7.3 `NewComponent` returns `nil, err` on refusal (`internal/sim/component.go:172`). Check:
+  `TestNewComponentRefusalReturnsANilComponent` asserts both values; the typed-nil return: `detection`.
+- [x] 7.4 Non-blocking: bound the waits in `internal/api/graphstream_supervise_test.go:112,141,158`.
+  Done (7.1–7.4): `TZ=UTC task check:push` exit 0; `TZ=UTC task verify` all lanes passed; `task test:spec` ok.
+
+## 8. Close
+
+- [ ] 8.1 After the approving review record, archive this change in a document-only commit.
