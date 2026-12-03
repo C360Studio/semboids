@@ -45,9 +45,9 @@ func (m mod) String() string { return fmt.Sprintf("%s(boid %s, %s)", m.Kind, m.B
 // events are published as the sim publishes them; modifiers are collected
 // from boids.steering.
 type zoneRig struct {
-	t    *testing.T
-	ctx  context.Context
-	nc   interface {
+	t   *testing.T
+	ctx context.Context
+	nc  interface {
 		Publish(context.Context, string, []byte) error
 	}
 	proc *rule.Processor
