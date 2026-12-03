@@ -22,6 +22,9 @@ type Snapshot struct {
 	Tick  uint64
 	At    time.Time
 	Boids []BoidState
+	// RemovalsApplied numbers the last staged physics removal applied before
+	// this snapshot was taken; a fence scopes its exclusion with it.
+	RemovalsApplied uint64
 }
 
 // StreamPublisher is the JetStream slice of the NATS client the publisher
@@ -61,7 +64,7 @@ type Publisher struct {
 	ch chan Snapshot
 	// fence carries cull fence requests to Run. Unbuffered: a send completes
 	// only when Run receives it between snapshots (add-cull-fence D1).
-	fence chan uint32
+	fence chan fenceRequest
 
 	published atomic.Uint64 // boid entities published
 	snapshots atomic.Uint64 // snapshots fully published
@@ -72,12 +75,24 @@ type Publisher struct {
 	// (Run → publishSnapshot's post-join loop) — so no locking (D1).
 	prevHadNeighbors map[uint32]bool
 
-	// excluded holds fenced (culled) boid IDs omitted from every snapshot
-	// marshalled after the fence. Run goroutine only, so no locking.
-	// shortcut: grows by one entry per cull for the process lifetime (engine
-	// IDs are monotonic, never reused in-process), prune once a churn soak
-	// shows the map's memory matters.
-	excluded map[uint32]struct{}
+	// excluded maps a fenced (culled) boid ID to its physics removal number:
+	// the boid is omitted from every snapshot marshalled after the fence whose
+	// RemovalsApplied is below it, so only the culled boid is hidden, never a
+	// later boid handed the same ID. An entry is dropped once a snapshot at or
+	// past its removal is published. Run goroutine only, so no locking.
+	excluded map[uint32]uint64
+}
+
+// fenceRequest is one Fence call: the boid and its physics removal number.
+type fenceRequest struct {
+	id      uint32
+	removal uint64
+}
+
+// hidden reports whether boid id is fenced out of snapshot s.
+func (p *Publisher) hidden(s *Snapshot, id uint32) bool {
+	removal, ok := p.excluded[id]
+	return ok && s.RemovalsApplied < removal
 }
 
 // NewPublisher creates a Publisher with a small buffer (capacity 2: one in
@@ -95,9 +110,9 @@ func NewPublisher(pub StreamPublisher, reconciler NeighborReconciler, orgID, pla
 		platform:         platform,
 		metrics:          newPublisherMetrics(reg),
 		ch:               make(chan Snapshot, 2),
-		fence:            make(chan uint32),
+		fence:            make(chan fenceRequest),
 		prevHadNeighbors: make(map[uint32]bool),
-		excluded:         make(map[uint32]struct{}),
+		excluded:         make(map[uint32]uint64),
 	}
 }
 
@@ -120,15 +135,18 @@ func (p *Publisher) Counts() (snapshots, entities, dropped uint64) {
 	return p.snapshots.Load(), p.published.Load(), p.dropped.Load()
 }
 
-// Fence stops the publisher from publishing boid id and returns once no batch
-// carrying it can still reach the stream: Run takes the request only between
-// snapshots, so the in-flight batch has returned, and it records the exclusion
-// before it marshals the next snapshot, queued ones included. It returns
-// ctx.Err() when ctx ends first (including when Run is not running). The tick
-// loop and Offer are untouched.
-func (p *Publisher) Fence(ctx context.Context, id uint32) error {
+// Fence stops the publisher from publishing the boid id that physics removal
+// number removal takes out, and returns once no batch carrying it can still
+// reach the stream: Run takes the request only between snapshots, so the
+// in-flight batch has returned, and it records the exclusion before it
+// marshals the next snapshot, queued ones included. Snapshots taken after the
+// removal applied (RemovalsApplied >= removal) are not filtered: they cannot
+// carry the culled boid, and a boid there with the same ID is a new one. It
+// returns ctx.Err() when ctx ends first (including when Run is not running).
+// The tick loop and Offer are untouched.
+func (p *Publisher) Fence(ctx context.Context, id uint32, removal uint64) error {
 	select {
-	case p.fence <- id:
+	case p.fence <- fenceRequest{id: id, removal: removal}:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
@@ -152,8 +170,8 @@ func (p *Publisher) Fence(ctx context.Context, id uint32) error {
 func (p *Publisher) Run(ctx context.Context) {
 	for {
 		select {
-		case id := <-p.fence:
-			p.exclude(id)
+		case req := <-p.fence:
+			p.exclude(req)
 			continue
 		default:
 		}
@@ -162,16 +180,16 @@ func (p *Publisher) Run(ctx context.Context) {
 			return
 		case s := <-p.ch:
 			p.publishSnapshot(ctx, s)
-		case id := <-p.fence:
-			p.exclude(id)
+		case req := <-p.fence:
+			p.exclude(req)
 		}
 	}
 }
 
 // exclude records a fenced boid; Run goroutine only.
-func (p *Publisher) exclude(id uint32) {
-	p.excluded[id] = struct{}{}
-	delete(p.prevHadNeighbors, id)
+func (p *Publisher) exclude(req fenceRequest) {
+	p.excluded[req.id] = req.removal
+	delete(p.prevHadNeighbors, req.id)
 }
 
 // publishSnapshot marshals every boid as a BaseMessage-wrapped Graphable and
@@ -190,7 +208,7 @@ func (p *Publisher) publishSnapshot(ctx context.Context, s Snapshot) {
 	msgs := make([][]byte, 0, len(s.Boids))
 	for i := range s.Boids {
 		b := s.Boids[i]
-		if _, fenced := p.excluded[b.ID]; fenced {
+		if p.hidden(&s, b.ID) {
 			continue
 		}
 		entity := &Entity{
@@ -221,7 +239,7 @@ func (p *Publisher) publishSnapshot(ctx context.Context, s Snapshot) {
 	// and written on this single goroutine, so no locking (D1).
 	for i := range s.Boids {
 		b := s.Boids[i]
-		if _, fenced := p.excluded[b.ID]; fenced {
+		if p.hidden(&s, b.ID) {
 			continue // a culled boid gets no neighbor reconcile either
 		}
 		had := p.prevHadNeighbors[b.ID]
@@ -230,6 +248,13 @@ func (p *Publisher) publishSnapshot(ctx context.Context, s Snapshot) {
 			p.clearNeighbors(ctx, b.ID)
 		}
 		p.prevHadNeighbors[b.ID] = has
+	}
+
+	// Every later snapshot is at or past these removals: their boids are gone.
+	for id, removal := range p.excluded {
+		if s.RemovalsApplied >= removal {
+			delete(p.excluded, id)
+		}
 	}
 
 	p.snapshots.Add(1)

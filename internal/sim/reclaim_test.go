@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"sync"
@@ -11,6 +12,10 @@ import (
 	"time"
 
 	"github.com/nats-io/nats.go/jetstream"
+	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
+
+	"github.com/c360studio/semboids/internal/boidgraph"
 )
 
 // fenceLog records the reclaim's external calls in order.
@@ -27,7 +32,7 @@ func (l *fenceLog) add(e string) {
 
 type fakeFencer struct{ log *fenceLog }
 
-func (f *fakeFencer) Fence(_ context.Context, id uint32) error {
+func (f *fakeFencer) Fence(_ context.Context, id uint32, _ uint64) error {
 	f.log.add("fence " + strconv.FormatUint(uint64(id), 10))
 	return nil
 }
@@ -75,9 +80,9 @@ const boid7 = "c360.semboids.sim.flock.boid.7"
 func TestFenceReclaimFencesThenPublishesMarker(t *testing.T) {
 	log := &fenceLog{}
 	markers := &fakeMarkers{log: log, ack: &jetstream.PubAck{Stream: "ENTITY", Sequence: 10}}
-	c := &Component{logger: slog.Default(), fencer: &fakeFencer{log: log}, markers: markers, reclaims: newReclaimQueue()}
+	c := &Component{logger: slog.Default(), fencer: &fakeFencer{log: log}, markers: markers, reclaims: newReclaimQueue(nil)}
 
-	c.fenceReclaim(context.Background(), 7, boid7)
+	c.fenceReclaim(context.Background(), 7, 1, boid7)
 
 	if len(log.events) != 2 || log.events[0] != "fence 7" || log.events[1] != "publish entity.boid.fence" {
 		t.Fatalf("calls = %v, want [fence 7, publish entity.boid.fence]", log.events)
@@ -134,7 +139,7 @@ func TestPollReclaimsReleasesOnlyWhenReached(t *testing.T) {
 			reclaimer := &fakeReclaimer{revision: 42}
 			c := &Component{
 				logger: slog.Default(), applied: applied, reclaimer: reclaimer,
-				reclaims: newReclaimQueue(), drainPool: newDrainPool(1),
+				reclaims: newReclaimQueue(nil), drainPool: newDrainPool(1),
 			}
 			c.reclaims.add(tc.pending)
 
@@ -168,12 +173,192 @@ func TestPollReclaimsReleasesOnlyWhenReached(t *testing.T) {
 func TestFenceReclaimHoldsOnMarkerPublishError(t *testing.T) {
 	log := &fenceLog{}
 	markers := &fakeMarkers{log: log, err: errors.New("stream unavailable")}
-	c := &Component{logger: slog.Default(), fencer: &fakeFencer{log: log}, markers: markers, reclaims: newReclaimQueue()}
+	c := &Component{logger: slog.Default(), fencer: &fakeFencer{log: log}, markers: markers, reclaims: newReclaimQueue(nil)}
 
-	c.fenceReclaim(context.Background(), 7, boid7)
+	c.fenceReclaim(context.Background(), 7, 1, boid7)
 
 	got := c.reclaims.list()
 	if len(got) != 1 || got[0] != (pendingReclaim{entityID: boid7}) {
 		t.Fatalf("pending = %+v, want boid 7 held with no fence sequence", got)
+	}
+}
+
+// snapshotRecorder is a StreamPublisher that keeps each published boid ID.
+type snapshotRecorder struct {
+	mu  sync.Mutex
+	ids []uint32
+}
+
+func (r *snapshotRecorder) PublishBatchToStream(_ context.Context, _ string, msgs [][]byte) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, m := range msgs {
+		var wire struct {
+			Payload struct {
+				Boid struct {
+					ID uint32 `json:"id"`
+				} `json:"boid"`
+			} `json:"payload"`
+		}
+		if err := json.Unmarshal(m, &wire); err != nil {
+			return err
+		}
+		r.ids = append(r.ids, wire.Payload.Boid.ID)
+	}
+	return nil
+}
+
+func (r *snapshotRecorder) published() []uint32 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]uint32(nil), r.ids...)
+}
+
+// Correct (review round 1 finding 1, the reviewer's reproduction): after a
+// restart seeded with boids 0 and 1, a retained culled entry for boid 2 is
+// fenced; the next spawn is handed ID 2 by the fresh allocator, and every live
+// boid — 2 included — publishes. Wrong: the fence hides ID 2 for the process
+// lifetime ("spawned [2], live=3, published [0 1]"), or a removal staged in the
+// same drain as the spawn removes the new boid.
+//
+// spec: graph-snapshots / The publisher stops publishing a culled boid
+func TestRetainedCullDoesNotHideASpawnReusingItsID(t *testing.T) {
+	for _, sameDrain := range []bool{false, true} {
+		t.Run(fmt.Sprintf("same-drain=%v", sameDrain), func(t *testing.T) {
+			c, _ := newTestComponent(t, 2, 30)
+			rec := &snapshotRecorder{}
+			pub := boidgraph.NewPublisher(rec, nil, "c360", "semboids", nil, slog.Default())
+			c.snapshots = pub
+			if err := c.SetGraphHz(30); err != nil { // a snapshot every tick
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			go pub.Run(ctx)
+
+			removal := c.population.stageRemoval(2) // initial sync: retained culled boid 2
+			if err := pub.Fence(ctx, 2, removal); err != nil {
+				t.Fatal(err)
+			}
+			if !sameDrain {
+				c.applyPopulation()
+			}
+			if c.SpawnBoids(1) != 1 {
+				t.Fatal("spawn refused")
+			}
+			c.applyPopulation()
+			c.engine.Tick()
+			c.maybeSnapshot(time.Now())
+			waitForSnapshots(t, pub, 1)
+
+			live := map[uint32]bool{}
+			for _, b := range c.engine.Boids() {
+				live[b.ID] = true
+			}
+			if !live[2] || len(live) != 3 {
+				t.Fatalf("live boids = %v, want 0, 1 and the spawned 2", live)
+			}
+			published := map[uint32]bool{}
+			for _, id := range rec.published() {
+				published[id] = true
+			}
+			for id := range live {
+				if !published[id] {
+					t.Fatalf("live boid %d not published; published %v", id, rec.published())
+				}
+			}
+		})
+	}
+}
+
+func waitForSnapshots(t *testing.T, pub *boidgraph.Publisher, n uint64) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if snaps, _, _ := pub.Counts(); snaps >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("snapshot never published")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// pausingGauge forwards to a real gauge but holds its first Set until
+// released, so a test can stop one writer mid-update and run another.
+type pausingGauge struct {
+	inner   prometheus.Gauge
+	once    sync.Once
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (g *pausingGauge) Set(v float64) {
+	first := false
+	g.once.Do(func() { first = true })
+	if first {
+		close(g.entered)
+		<-g.release
+	}
+	g.inner.Set(v)
+}
+
+// Correct (review round 1 finding 2): the gauge ends equal to the queue's
+// size however two writers interleave. Writer A is paused inside its gauge
+// update; writer B then runs to completion if it can; A resumes. Wrong: the
+// gauge set outside the queue's lock, where B's Set(2) lands first and A's
+// stale Set(1) last (or, removing, a drained queue reported pending).
+//
+// spec: boid-lifecycle / Reclamation waits until no queued snapshot can recreate the boid
+func TestReclaimGaugeTracksQueueUnderInterleaving(t *testing.T) {
+	cases := []struct {
+		name    string
+		seed    []string
+		a, b    func(q *reclaimQueue)
+		wantLen int
+	}{
+		{"two adds", nil,
+			func(q *reclaimQueue) { q.add(pendingReclaim{entityID: "a"}) },
+			func(q *reclaimQueue) { q.add(pendingReclaim{entityID: "b"}) }, 2},
+		{"two removes", []string{"a", "b"},
+			func(q *reclaimQueue) { q.remove("a") },
+			func(q *reclaimQueue) { q.remove("b") }, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			gauge := prometheus.NewGauge(prometheus.GaugeOpts{Name: "reclaims_pending_test"})
+			q := newReclaimQueue(nil)
+			for _, id := range tc.seed {
+				q.add(pendingReclaim{entityID: id})
+			}
+			g := &pausingGauge{inner: gauge, entered: make(chan struct{}), release: make(chan struct{})}
+			q.gauge = g
+
+			aDone, bDone := make(chan struct{}), make(chan struct{})
+			go func() { tc.a(q); close(aDone) }()
+			<-g.entered // A is inside its gauge update
+			go func() { tc.b(q); close(bDone) }()
+			// B either finishes now (a gauge written outside the lock) or
+			// waits for A's lock; give it the chance before resuming A.
+			select {
+			case <-bDone:
+			case <-time.After(100 * time.Millisecond):
+			}
+			close(g.release)
+			<-aDone
+			<-bDone
+
+			if got := len(q.list()); got != tc.wantLen {
+				t.Fatalf("queue size = %d, want %d", got, tc.wantLen)
+			}
+			var m dto.Metric
+			if err := gauge.Write(&m); err != nil {
+				t.Fatal(err)
+			}
+			if got := m.GetGauge().GetValue(); got != float64(tc.wantLen) {
+				t.Fatalf("pending gauge = %v, want %d", got, tc.wantLen)
+			}
+		})
 	}
 }

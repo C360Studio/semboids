@@ -23,9 +23,10 @@ const (
 )
 
 // boidFencer is the slice of boidgraph.Publisher a reclaim needs: stop
-// publishing the boid and return once no batch carrying it can still start.
+// publishing the boid that physics removal number removal takes out, and
+// return once no batch carrying it can still start.
 type boidFencer interface {
-	Fence(ctx context.Context, id uint32) error
+	Fence(ctx context.Context, id uint32, removal uint64) error
 }
 
 // markerPublisher publishes a fence marker and reports the stream sequence the
@@ -61,35 +62,47 @@ type pendingReclaim struct {
 	seq      uint64
 }
 
+// gaugeSetter is the slice of a Prometheus gauge the queue writes.
+type gaugeSetter interface{ Set(float64) }
+
 // reclaimQueue holds the pending reclaims, written by drain-pool goroutines
-// and read by the one waiter.
+// and read by the one waiter. gauge (nil without metrics) is set under the
+// same lock as the map, so concurrent adds and removes cannot leave it
+// reporting a stale size.
 type reclaimQueue struct {
 	mu      sync.Mutex
 	pending map[string]pendingReclaim
+	gauge   gaugeSetter
 	wake    chan struct{}
 }
 
-func newReclaimQueue() *reclaimQueue {
-	return &reclaimQueue{pending: make(map[string]pendingReclaim), wake: make(chan struct{}, 1)}
+func newReclaimQueue(gauge gaugeSetter) *reclaimQueue {
+	return &reclaimQueue{pending: make(map[string]pendingReclaim), gauge: gauge, wake: make(chan struct{}, 1)}
 }
 
-func (q *reclaimQueue) add(p pendingReclaim) int {
+// setGaugeLocked reports the map's size; the caller holds q.mu.
+func (q *reclaimQueue) setGaugeLocked() {
+	if q.gauge != nil {
+		q.gauge.Set(float64(len(q.pending)))
+	}
+}
+
+func (q *reclaimQueue) add(p pendingReclaim) {
 	q.mu.Lock()
 	q.pending[p.entityID] = p
-	n := len(q.pending)
+	q.setGaugeLocked()
 	q.mu.Unlock()
 	select {
 	case q.wake <- struct{}{}:
 	default:
 	}
-	return n
 }
 
-func (q *reclaimQueue) remove(entityID string) int {
+func (q *reclaimQueue) remove(entityID string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	delete(q.pending, entityID)
-	return len(q.pending)
+	q.setGaugeLocked()
 }
 
 func (q *reclaimQueue) list() []pendingReclaim {
@@ -106,8 +119,8 @@ func (q *reclaimQueue) list() []pendingReclaim {
 // publisher stops carrying the boid, then one fence marker is published and
 // its stream sequence F recorded. The delete waits for the waiter to see the
 // boid applied through F (add-cull-fence D1, D2).
-func (c *Component) fenceReclaim(ctx context.Context, id uint32, entityID string) {
-	if err := c.fencer.Fence(ctx, id); err != nil {
+func (c *Component) fenceReclaim(ctx context.Context, id uint32, removal uint64, entityID string) {
+	if err := c.fencer.Fence(ctx, id, removal); err != nil {
 		return // shutting down; the next start's initial sync re-fences it
 	}
 	p := pendingReclaim{entityID: entityID}
@@ -124,7 +137,7 @@ func (c *Component) fenceReclaim(ctx context.Context, id uint32, entityID string
 		c.logger.Warn("reclaim fence: marker not published; boid held until restart",
 			slog.String("entity", entityID), slog.String("error", err.Error()))
 	}
-	c.metrics.setReclaimsPending(c.reclaims.add(p))
+	c.reclaims.add(p)
 }
 
 // runReclaimWaiter polls pending reclaims every reclaimPoll while any are
@@ -172,7 +185,7 @@ func (c *Component) pollReclaims(ctx context.Context) {
 		if !reached {
 			continue
 		}
-		c.metrics.setReclaimsPending(c.reclaims.remove(p.entityID))
+		c.reclaims.remove(p.entityID)
 		key := p.entityID
 		c.drainPool.submit(ctx, func() { c.deleteEntity(ctx, key) })
 	}

@@ -146,6 +146,7 @@ type deleteWitness struct {
 	mu       sync.Mutex
 	lastRead map[string]graph.EntityState
 	atDelete map[string]graph.EntityState
+	deleted  map[string]bool // a delete returned success
 }
 
 func (w *deleteWitness) ReadAuthoritative(ctx context.Context, id string) (*graph.ExactEntity, error) {
@@ -162,7 +163,19 @@ func (w *deleteWitness) Delete(ctx context.Context, req projection.DeleteMutatio
 	w.mu.Lock()
 	w.atDelete[req.EntityID] = w.lastRead[req.EntityID]
 	w.mu.Unlock()
-	return w.inner.Delete(ctx, req)
+	receipt, err := w.inner.Delete(ctx, req)
+	if err == nil {
+		w.mu.Lock()
+		w.deleted[req.EntityID] = true
+		w.mu.Unlock()
+	}
+	return receipt, err
+}
+
+func (w *deleteWitness) succeeded(id string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.deleted[id]
 }
 
 func (w *deleteWitness) deletedFrom(id string) (graph.EntityState, bool) {
@@ -273,12 +286,12 @@ func newFenceRig(t *testing.T, ctx context.Context, maxDeliver int, negativeCont
 		t.Fatal("graph-ingest bound no ENTITY consumer")
 	}
 
-	witness := &deleteWitness{inner: mutations, lastRead: map[string]graph.EntityState{}, atDelete: map[string]graph.EntityState{}}
+	witness := &deleteWitness{inner: mutations, lastRead: map[string]graph.EntityState{}, atDelete: map[string]graph.EntityState{}, deleted: map[string]bool{}}
 	pub := boidgraph.NewPublisher(nc, mutations, fenceOrg, fencePlatform, nil, slog.Default())
 	c := &Component{
 		logger: slog.Default(), org: fenceOrg, platform: fencePlatform,
 		publisher: pub, fencer: pub, markers: nc, applied: nc,
-		reclaimer: witness, buckets: nc, reclaims: newReclaimQueue(),
+		reclaimer: witness, buckets: nc, reclaims: newReclaimQueue(nil),
 		drainPool: newDrainPool(defaultDrainConcurrency), population: newPopulationState(0, 0),
 	}
 	if negativeControl {
@@ -448,7 +461,7 @@ func heldSchedule(negativeControl bool) func(t *testing.T, burst int) string {
 				return
 			}
 		})
-		r.c.fenceReclaim(ctx, 1, fenceKey(1))
+		r.c.fenceReclaim(ctx, 1, 1, fenceKey(1))
 		// The other lane acks inputs newer than the held snapshot, which is
 		// what moves the floor past a delivery JetStream gave up on. A probe
 		// pulled while graph-ingest's consume callback waits for room on the
@@ -519,20 +532,27 @@ func lateSchedule(t *testing.T, burst int) string {
 
 	r.burst(t, ctx, fillers[:burst], burst/10)
 	older := r.publish(t, ctx, snapshotBytes(t, 1, 777, 0))
-	r.c.fenceReclaim(ctx, 1, fenceKey(1))
+	r.c.fenceReclaim(ctx, 1, 1, fenceKey(1))
 	r.burst(t, ctx, fillers[burst:2*burst], burst/10)
 	until(t, ctx, "reclaim issued", func() bool { _, ok := r.witness.deletedFrom(fenceKey(1)); return ok })
 	r.drain(t, ctx, 1, fillers[2*burst])
 
+	// The outcome is judged before the log classifies the attempt: a boid
+	// that survives its successful delete is a failure whatever graph-ingest
+	// logged, never an inconclusive attempt to retry (review round 1,
+	// finding 4).
 	absent, seen := r.logs.late(fenceKey(1), older)
+	if !r.witness.succeeded(fenceKey(1)) {
+		t.Fatalf("the reclaim's delete never succeeded (late-path log seen=%v absent=%v)", seen, absent)
+	}
+	if after, present := r.entity(t, ctx, 1); present {
+		t.Fatalf("boid 1 recreated after its delete (late-path log seen=%v absent=%v): %+v", seen, absent, after.Triples)
+	}
 	if !seen {
 		return "the older snapshot was never redelivered behind the marker"
 	}
 	if !absent {
 		return "the older snapshot's redelivery reached the lane before the delete"
-	}
-	if after, present := r.entity(t, ctx, 1); present {
-		t.Fatalf("the late snapshot recreated boid 1: %+v", after.Triples)
 	}
 	return ""
 }
@@ -587,6 +607,99 @@ func lifecycleOnlySchedule(beforeWatcher bool) func(t *testing.T, _ int) string 
 	}
 }
 
+// restartThenSpawn extends schedule (4) through a later spawn (review round
+// 1, finding 1): the real sim restarts seeded with boids 0 and 1 against a
+// retained culled entry for boid 2, fences and reclaims it, and then spawns a
+// boid the fresh allocator hands ID 2. Every live boid, the new 2 included,
+// must reach the graph with position facts.
+func restartThenSpawn(t *testing.T, _ int) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	nc := natstest.New(t)
+	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
+	reg := payloadregistry.New()
+	if err := payloads.Register(reg); err != nil {
+		t.Fatal(err)
+	}
+	mgr := lifecycle.NewManager(nc, slog.Default())
+	if err := mgr.Register(boidgraph.BoidWorkflow()); err != nil {
+		t.Fatal(err)
+	}
+	registry := component.NewRegistry()
+	if err := graphingest.Register(registry); err != nil {
+		t.Fatal(err)
+	}
+	if err := RegisterWithFactory(registry, NewFactory(mgr)); err != nil {
+		t.Fatal(err)
+	}
+	deps := component.Dependencies{NATSClient: nc, PayloadRegistry: reg, Logger: slog.Default(),
+		Platform: types.PlatformMeta{Org: fenceOrg, Platform: fencePlatform}}
+	startLifecycleComponent(t, ctx, registry, deps, "graph-ingest-restart", "graph-ingest", map[string]any{
+		"ports": map[string]any{
+			"inputs": []map[string]any{
+				{"name": "entity_stream", "config": map[string]any{"kind": "jetstream", "stream_name": "ENTITY", "subjects": []any{"entity.>"}}},
+				{"name": "graph_mutations", "required": true, "config": map[string]any{"kind": "nats-request", "subject": "graph.mutation.>", "interface": map[string]any{"type": "semengine.graph.mutation", "version": "v1"}}},
+			},
+			"outputs": []map[string]any{{"name": "entity_states", "config": map[string]any{"kind": "kv-write", "bucket": "ENTITY_STATES"}}},
+		},
+	})
+	mutations, err := projection.NewMutationClient(projection.MutationClientConfig{NATS: nc, Contracts: []projection.Contract{boidgraph.NeighborContract()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(id uint32) (graph.EntityState, bool) {
+		exact, err := mutations.ReadAuthoritative(ctx, fenceKey(id))
+		if err != nil {
+			return graph.EntityState{}, false
+		}
+		return *exact.Entity, true
+	}
+
+	// The previous process's retained culled entry, lifecycle facts only.
+	if err := mgr.Create(ctx, boidgraph.NewBoidLifecycle(fenceKey(2))); err != nil {
+		t.Fatal(err)
+	}
+	if err := mgr.Transition(ctx, boidgraph.BoidWorkflowName, fenceKey(2), boidgraph.PhaseCulled,
+		lifecycle.TransitionSourceRule, "previous process"); err != nil {
+		t.Fatal(err)
+	}
+
+	simCfg, err := json.Marshal(map[string]any{"boids": 2, "max_boids": 10, "tick_hz": 30, "graph_hz": 10, "seed": 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inst, err := createTestComponent(registry, "sim-restart", types.ComponentConfig{
+		Type: types.ComponentTypeInput, Name: "sim", Enabled: true, Config: simCfg,
+	}, deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sim := inst.(*Component)
+	if err := sim.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	if err := sim.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = sim.Stop(testStopContext(t)) })
+	until(t, ctx, "retained boid 2 reclaimed", func() bool { _, ok := read(2); return !ok })
+
+	if sim.SpawnBoids(1) != 1 {
+		t.Fatal("spawn refused")
+	}
+	// Boid 2 was absent when the spawn was staged, and the fresh allocator
+	// hands the spawn ID 2 (seeds 0 and 1), so position facts for 2 can only
+	// come from the new live boid. The graph is read, not the engine, which
+	// only the tick loop may touch.
+	for _, id := range []uint32{0, 1, 2} {
+		until(t, ctx, fmt.Sprintf("live boid %d publishes position facts", id), func() bool {
+			s, ok := read(id)
+			return ok && len(objects(s, "flock.position.x")) == 1
+		})
+	}
+	return ""
+}
+
 // spec: boid-lifecycle / Reclamation waits until no queued snapshot can recreate the boid
 // spec: graph-snapshots / The publisher stops publishing a culled boid
 func TestReclaimedBoidRejectsDelayedPreCullSnapshot(t *testing.T) {
@@ -595,4 +708,5 @@ func TestReclaimedBoidRejectsDelayedPreCullSnapshot(t *testing.T) {
 	attempt(t, "delayed-past-fence", lateSchedule)
 	attempt(t, "no-snapshot-dial-zero", lifecycleOnlySchedule(false))
 	attempt(t, "restart-lifecycle-only", lifecycleOnlySchedule(true))
+	attempt(t, "restart-then-spawn-reuses-id", restartThenSpawn)
 }

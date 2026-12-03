@@ -136,13 +136,22 @@
             },
             {
               "name": "entity_stream",
-              "description": "Batched boid snapshots through graph-ingest",
+              "description": "Batched boid snapshots and cull fence markers through graph-ingest",
               "config": {
                 "kind": "jetstream",
                 "stream_name": "ENTITY",
                 "subjects": [
-                  "entity.boid.upsert"
+                  "entity.boid.upsert",
+                  "entity.boid.fence"
                 ]
+              }
+            },
+            {
+              "name": "applied_sequence",
+              "description": "Cull fence release: graph-ingest's applied-sequence read of a fenced boid",
+              "config": {
+                "kind": "nats-request",
+                "subject": "graph.ingest.query.appliedSequence"
               }
             }
           ]

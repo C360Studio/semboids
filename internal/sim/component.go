@@ -86,7 +86,8 @@ func DefaultConfig() Config {
 				Config:      component.NATSPort{Subject: DefaultSubject},
 			},
 				{Name: "zone_events", Config: component.NATSPort{Subject: EventsSubject}},
-				{Name: "entity_stream", Config: component.JetStreamPort{StreamName: "ENTITY", Subjects: []string{boidgraph.IngestSubject}}},
+				{Name: "entity_stream", Config: component.JetStreamPort{StreamName: "ENTITY", Subjects: []string{boidgraph.IngestSubject, boidgraph.FenceSubject}}},
+				{Name: "applied_sequence", Config: component.NATSRequestPort{Subject: appliedSequenceSubject}},
 			},
 		},
 	}
@@ -270,7 +271,7 @@ func newComponent(rawConfig json.RawMessage, deps component.Dependencies) (*Comp
 		drainConcurrency = defaultDrainConcurrency // unset → match ingest_lanes
 	}
 	c.drainPool = newDrainPool(drainConcurrency) // clamps <1 → 1 (serial)
-	c.reclaims = newReclaimQueue()
+	c.reclaims = newReclaimQueue(c.metrics.reclaimsPending())
 
 	if deps.NATSClient != nil {
 		// One immutable mutation client serves both typed write paths: the
@@ -389,7 +390,11 @@ func (c *Component) maybeSnapshot(now time.Time) {
 		return
 	}
 	neighbors := c.engine.SnapshotNeighbors(c.snapshotRadius)
-	c.snapshots.Offer(boidgraph.BuildSnapshot(tick, now, c.engine.Boids(), neighbors))
+	s := boidgraph.BuildSnapshot(tick, now, c.engine.Boids(), neighbors)
+	if c.population != nil {
+		s.RemovalsApplied = c.population.removalsApplied()
+	}
+	c.snapshots.Offer(s)
 }
 
 // ClearModifierKind drops all active and staged modifiers of a kind. The
@@ -707,12 +712,15 @@ func (c *Component) applyPopulation() {
 		return
 	}
 	spawns, removals := c.population.drain()
-	if spawns > 0 {
-		c.population.stageCreate(c.engine.AddBoids(spawns))
-	}
+	// Removals first: a removal names the boid live when it was staged, so a
+	// boid spawned in the same drain that is handed a reused ID (a fresh
+	// allocator after restart) is not removed with it.
 	if len(removals) > 0 {
 		c.engine.RemoveBoids(removals)
 		c.tracker.forget(removals)
+	}
+	if spawns > 0 {
+		c.population.stageCreate(c.engine.AddBoids(spawns))
 	}
 	if spawns > 0 || len(removals) > 0 {
 		c.population.applied(len(c.engine.Boids()))

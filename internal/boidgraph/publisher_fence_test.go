@@ -89,7 +89,7 @@ func fenceRound(t *testing.T) {
 
 	fenced := make(chan error, 1)
 	go func() {
-		err := p.Fence(ctx, 7)
+		err := p.Fence(ctx, 7, 1)
 		log.add("fence returned")
 		fenced <- err
 	}()
@@ -138,7 +138,7 @@ func TestPublisherFencedBoidGetsNoNeighborClear(t *testing.T) {
 
 	p.Offer(snapshotWith(1, map[uint32][]uint32{0: {1}, 1: {0}}))
 	waitFor(t, func() bool { return stream.count() == 2 })
-	if err := p.Fence(ctx, 0); err != nil {
+	if err := p.Fence(ctx, 0, 1); err != nil {
 		t.Fatalf("Fence: %v", err)
 	}
 	// Tick 2 still carries boid 0 with neighbors (queued before physics
@@ -162,7 +162,43 @@ func TestPublisherFenceHonoursContext(t *testing.T) {
 	p := NewPublisher(&fakeStream{}, nil, "c360", "semboids", nil, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if err := p.Fence(ctx, 7); !errors.Is(err, context.DeadlineExceeded) {
+	if err := p.Fence(ctx, 7, 1); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Fence without Run = %v, want context.DeadlineExceeded", err)
+	}
+}
+
+// Correct: a fence hides boid 2 only in snapshots taken before its physics
+// removal (number 1) applied; a snapshot at removal 1 carrying ID 2 is a new
+// boid handed the ID (a fresh allocator after restart) and publishes. Wrong:
+// hiding the ID for the process lifetime, or also at the removal itself.
+//
+// spec: graph-snapshots / The publisher stops publishing a culled boid
+func TestPublisherFenceHidesOnlyTheCulledBoid(t *testing.T) {
+	stream := &fakeStream{}
+	p := NewPublisher(stream, nil, "c360", "semboids", nil, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go p.Run(ctx)
+
+	if err := p.Fence(ctx, 2, 1); err != nil {
+		t.Fatalf("Fence: %v", err)
+	}
+	before := snapshotIDs(1, 0, 1, 2) // taken before removal 1 applied
+	p.Offer(before)
+	waitFor(t, func() bool { snaps, _, _ := p.Counts(); return snaps == 1 })
+	after := snapshotIDs(2, 0, 1, 2) // removal 1 applied; this 2 is a new boid
+	after.RemovalsApplied = 1
+	p.Offer(after)
+	waitFor(t, func() bool { snaps, _, _ := p.Counts(); return snaps == 2 })
+
+	want := []boidTick{{0, 1}, {1, 1}, {0, 2}, {1, 2}, {2, 2}}
+	got := stream.recordedOrder(t)
+	if len(got) != len(want) {
+		t.Fatalf("published %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("published %v, want %v", got, want)
+		}
 	}
 }

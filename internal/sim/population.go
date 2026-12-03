@@ -11,6 +11,12 @@ type populationState struct {
 	mu       sync.Mutex
 	spawns   int
 	removals []uint32
+	// stagedRemovals numbers each stageRemoval call; appliedRemovals is the
+	// number drained so far. Only the tick loop drains, so appliedRemovals
+	// changes only there: a snapshot taken after a drain carries no boid
+	// removed by a call numbered at or below it (add-cull-fence).
+	stagedRemovals  uint64
+	appliedRemovals uint64
 	// pendingCreate holds engine-allocated IDs awaiting Manager.Create. The
 	// tick loop stages them (fast, lock-only) after AddBoids; the off-loop
 	// spawn-create goroutine drains and Creates at NATS pace — so a
@@ -53,14 +59,25 @@ func (p *populationState) applied(live int) {
 	p.mu.Unlock()
 }
 
-// stageRemoval queues boid IDs to remove on the next tick.
-func (p *populationState) stageRemoval(ids ...uint32) {
-	if len(ids) == 0 {
-		return
-	}
+// stageRemoval queues boid IDs to remove on the next tick and returns the
+// call's removal number: every snapshot whose removalsApplied is at or past it
+// was taken after these boids left physics.
+func (p *populationState) stageRemoval(ids ...uint32) uint64 {
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(ids) == 0 {
+		return p.stagedRemovals
+	}
 	p.removals = append(p.removals, ids...)
-	p.mu.Unlock()
+	p.stagedRemovals++
+	return p.stagedRemovals
+}
+
+// removalsApplied returns the number of the last removal call drained.
+func (p *populationState) removalsApplied() uint64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.appliedRemovals
 }
 
 // drain takes and clears the staged deltas — called once per tick by the loop.
@@ -72,6 +89,7 @@ func (p *populationState) drain() (spawns int, removals []uint32) {
 	spawns, removals = p.spawns, p.removals
 	p.inflight += spawns
 	p.spawns, p.removals = 0, nil
+	p.appliedRemovals = p.stagedRemovals
 	return spawns, removals
 }
 

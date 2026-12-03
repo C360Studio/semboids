@@ -81,3 +81,27 @@
   no missing snapshot state licenses a delete.
 - [x] 4.2 Finding 2: the pre-cull scenario is split into "queued ahead of the fence" (delete waits) and "reaching the
   lane after the fence" (delete proceeds; the late delivery settles without recreation), matching task 2.3.
+
+## 5. Review round 1 (PR #52, codex gpt-6.2-astra high, REQUEST CHANGES at 2878d4b)
+
+- [x] 5.1 Finding 1: a retained cull hid a later boid handed the same ID by the restarted allocator. The fence now
+  carries the boid's physics removal number (`populationState.stageRemoval`); snapshots carry `RemovalsApplied`,
+  and the publisher hides the ID only in snapshots taken before that removal applied, dropping the entry once one
+  at or past it publishes (retires the process-lifetime `// shortcut:`). `applyPopulation` now applies removals
+  before spawns, so a spawn in the same drain keeps a reused ID. Tests: `TestPublisherFenceHidesOnlyTheCulledBoid`,
+  `TestRetainedCullDoesNotHideASpawnReusingItsID` (the reviewer's reproduction, both drain orders), and the
+  qualifier's `restart-then-spawn-reuses-id` schedule on the real sim; graph-snapshots delta gains the scenario.
+  Mutants (`<=`, always hide, spawn-before-remove, no applied-removal stamp) report `detection`; an overlay of the
+  old process-lifetime exclusion fails the new schedule. The prune loop alone is memory-only (equivalent mutant).
+- [x] 5.2 Finding 2: the pending gauge is set inside `reclaimQueue`'s lock. `TestReclaimGaugeTracksQueueUnderInterleaving`
+  pauses one writer inside a real gauge's Set; mutants setting the gauge after unlock (add, remove) report `detection`.
+- [ ] 5.3 Finding 3: "nothing recorded" is held and gauged but not counted as a failure, against the scenario "A
+  failed applied-sequence read never deletes". The delete stays fail-closed.
+  Hold: OPEN-Q the coordinator sent finding 3 to a judge; fold in the relayed ruling.
+- [x] 5.4 Finding 4: the late-delivery schedule judges the outcome (delete succeeded, boid absent) before the
+  late-path log classifies the attempt. Overlays releasing without waiting fail attempt 1 as "recreated", with
+  the log present and with the log capture dropped.
+- [x] 5.5 Non-blocking: the sim's default and shipped ports declare `entity.boid.fence` and
+  `graph.ingest.query.appliedSequence`; `TestDeclaredPortsCoverFenceSubjects` checks both against the runtime
+  subjects (Go mutants and a cp + SHA-256 mutant of `configs/flock.json` report `detection`). Boot with
+  `configs/flock.json` adds no composition finding.

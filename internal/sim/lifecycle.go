@@ -160,10 +160,10 @@ func (c *Component) runCullWatcher(ctx context.Context) {
 			// observe it — synchronous, so `active` tracks live population,
 			// not reclaim completion. Only the delete IO is offloaded, so a
 			// slow reclaim never stalls observing the next cull.
-			c.population.stageRemoval(id)
+			removal := c.population.stageRemoval(id)
 			c.metrics.observeCull()
 			key := entry.Key()
-			c.drainPool.submit(ctx, func() { c.fenceReclaim(ctx, id, key) })
+			c.drainPool.submit(ctx, func() { c.fenceReclaim(ctx, id, removal, key) })
 		}
 	}
 }
@@ -396,11 +396,12 @@ func (m *lifecycleMetrics) observeRefused(n int) {
 	m.refused.Add(float64(n))
 }
 
-func (m *lifecycleMetrics) setReclaimsPending(n int) {
+// reclaimsPending returns the pending-reclaim gauge, nil without metrics.
+func (m *lifecycleMetrics) reclaimsPending() gaugeSetter {
 	if m == nil {
-		return
+		return nil
 	}
-	m.pending.Set(float64(n))
+	return m.pending
 }
 
 func (m *lifecycleMetrics) observeFenceError() {
