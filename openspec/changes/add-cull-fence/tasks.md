@@ -27,9 +27,11 @@
   `max_deliver` 1 and a short `ack_wait`; queue the held pre-cull snapshot behind a burst on the boid's FNV-1a lane
   (`pkg/dispatch/keyed_pool.go:203-215`) while the other lane acks; assert its sequence is in `MAX_DELIVERY_EVENTS`
   and below the ack floor (else `inconclusive`, retried); run the fenced reclaim; assert no delete while it is
-  unapplied, not-found once graph-ingest is idle, and not-found after a second quiet period, so the late input is
-  shown to skip creation. Negative control: an
-  ack-floor release in the same schedule must observe the resurrection. Check: both pass at the port branch's pin,
+  unapplied, then not-found once graph-ingest is idle. On alpha.10, also observe an older same-generation input of
+  the boid reach the absent entity after the fence and the delete (for example, release one held after the delete
+  and see graph-ingest settle it with the entity still absent); a quiet-period absence alone does not prove the late
+  path ran (approval ruling on PR #43, 2026-12-03T00:41:26Z). Negative control: an ack-floor release in the same
+  schedule must observe the resurrection. Check: both pass at the port branch's pin,
   and the test joins the ordinary integration gate.
 - [ ] 2.4 Update `reclaimRetries`' premise comment (`lifecycle.go:35-38`) and cite the new requirements from each
   new or changed test (`// spec: boid-lifecycle / Reclamation waits until no queued snapshot can recreate the boid`,
@@ -37,6 +39,6 @@
 
 ## 3. Verification and close
 
-- [ ] 3.1 `task spec:check` passes on this change.
+- [x] 3.1 `task spec:check` passes on this change.
 - [ ] 3.2 Archive this change in #37's pull request once section 2 is done and its review record approves; this
   design PR merges it unarchived, because archiving now would write unbuilt behavior into `openspec/specs/` (Q1).
