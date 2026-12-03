@@ -31,8 +31,14 @@
 ## 5. Verification
 
 - [x] 5.1 Re-measure 2.1's count on the branch head; it matches.
-- [x] 5.2 `task verify` passes; `task dev` boots against `task dev:nats:start` and the flock renders with zones and
-  communities.
+- [x] 5.2 `task verify` passes; with `task dev:nats:start`, `task dev:backend` and `task dev:ui` running, the flock
+  pane at `http://localhost:5173` shows moving boids and the three zones, and the graph pane shows community-colored
+  nodes. Check: commit, commands and observation recorded on the PR.
+
+## 5a. Review round 1 (codex gpt-6.2-astra, high, at `8e5e024`: REQUEST CHANGES)
+
+- [x] 5a.1 Task 5.2 named a nonexistent `task dev` and was ticked without a browser check: reword it to the existing
+  dev commands, run them, observe both panes, and record the observation on PR #42.
 
 ## 6. Close
 
