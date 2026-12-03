@@ -135,9 +135,9 @@
       <div class="pane-header">
         <span>substrate graph</span>
         <!-- The zone chips in the app header read as a global colour legend, so
-             without this the graph pane's community hues look like they mean
+             without this the graph pane's flock hues look like they mean
              predator/food/wind too. Say what colour means here, in place. -->
-        <span class="legend">colour = flock community</span>
+        <span class="legend">colour = flock</span>
         <label>
           dial
           <select

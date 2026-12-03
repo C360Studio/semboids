@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,34 +24,38 @@ type graphEntity struct {
 }
 
 // graphBatch is one SSE message: coalesced entity updates plus (when
-// changed) the full per-entity community map — small at demo scale and
-// simpler than community deltas.
+// changed) the full per-entity flock map — small at demo scale and simpler
+// than flock deltas. omitzero, not omitempty: an empty non-nil map is sent as
+// `"communities":{}` so the pane hears that the last flock disappeared.
 type graphBatch struct {
 	Entities    []graphEntity     `json:"entities,omitempty"`
 	Removed     []string          `json:"removed,omitempty"`
-	Communities map[string]string `json:"communities,omitempty"`
+	Communities map[string]string `json:"communities,omitzero"`
 }
 
-// bridgeState coalesces view deltas between SSE flushes: latest wins per
-// entity, communities invert Members[] to entity→community at flush.
+// bridgeState coalesces view deltas between SSE flushes (latest wins per
+// entity) and groups the client's boids into flocks at flush.
 //
-// The views coalesce once across all subscribers at their tick; this second
+// The view coalesces once across all subscribers at its tick; this second
 // stage builds the per-client wire batch at the flush cadence. Both stages are
 // needed: the first amortizes decode across N clients, the second bounds
 // browser traffic by the flush interval rather than the dial rate.
 type bridgeState struct {
-	mu          sync.Mutex
-	dirty       map[string]graphEntity // entity ID → latest state
-	removed     map[string]struct{}
-	communities map[string][]string // community ID → members (level 0)
-	commDirty   bool
+	mu      sync.Mutex
+	dirty   map[string]graphEntity // entity ID → latest state
+	removed map[string]struct{}
+	// neighbors is the full entity → neighbor-list state this client has been
+	// sent, so flocks always match the edges the pane draws.
+	neighbors map[string][]string
+	// flocks is the assignment map last sent; nil until the initial sync.
+	flocks map[string]string
 }
 
 func newBridgeState() *bridgeState {
 	return &bridgeState{
-		dirty:       map[string]graphEntity{},
-		removed:     map[string]struct{}{},
-		communities: map[string][]string{},
+		dirty:     map[string]graphEntity{},
+		removed:   map[string]struct{}{},
+		neighbors: map[string][]string{},
 	}
 }
 
@@ -62,18 +68,8 @@ func (b *bridgeState) seedEntities(snap graphview.Snapshot[graphEntity]) {
 	defer b.mu.Unlock()
 	for key, entry := range snap.Entries {
 		b.dirty[key] = entry.Value
+		b.neighbors[key] = entry.Value.Neighbors
 	}
-}
-
-// seedCommunities loads the community snapshot, marking the map dirty so the
-// first flush carries assignments even when none change afterwards.
-func (b *bridgeState) seedCommunities(snap graphview.Snapshot[[]string]) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	for key, entry := range snap.Entries {
-		b.communities[key] = entry.Value
-	}
-	b.commDirty = true
 }
 
 // applyEntityDeltas folds one coalesced delta batch into the pending state.
@@ -89,8 +85,10 @@ func (b *bridgeState) applyEntityDeltas(deltas []graphview.Delta[graphEntity]) {
 		case graphview.DeltaUpsert:
 			delete(b.removed, d.Key)
 			b.dirty[d.Key] = d.Value
+			b.neighbors[d.Key] = d.Value.Neighbors
 		case graphview.DeltaDelete:
 			delete(b.dirty, d.Key)
+			delete(b.neighbors, d.Key)
 			b.removed[d.Key] = struct{}{}
 		case graphview.DeltaPoison:
 			// Keep the last known good value; heals on a newer valid write.
@@ -98,50 +96,86 @@ func (b *bridgeState) applyEntityDeltas(deltas []graphview.Delta[graphEntity]) {
 	}
 }
 
-// applyCommunityDeltas folds one coalesced community delta batch in.
-func (b *bridgeState) applyCommunityDeltas(deltas []graphview.Delta[[]string]) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	for _, d := range deltas {
-		switch d.Op {
-		case graphview.DeltaUpsert:
-			b.communities[d.Key] = d.Value
-			b.commDirty = true
-		case graphview.DeltaDelete:
-			delete(b.communities, d.Key)
-			b.commDirty = true
-		case graphview.DeltaPoison:
-			// Keep the last known good membership.
-		}
-	}
-}
-
-// flush drains coalesced state into a batch; nil when nothing changed.
+// flush drains coalesced state into a batch; nil when nothing changed. The
+// first flush always carries the flock map (the initial sync); later ones
+// carry it only when a changed entity changed the grouping.
+//
+// shortcut: flocks are regrouped per client at each changed flush (one pass
+// over boids and edges), upgrade to one shared grouper on the entity view if
+// profiles show this cost growing with connected clients.
 func (b *bridgeState) flush() *graphBatch {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if len(b.dirty) == 0 && len(b.removed) == 0 && !b.commDirty {
+	changed := len(b.dirty) > 0 || len(b.removed) > 0
+	var flocks map[string]string
+	if changed || b.flocks == nil {
+		if next := groupFlocks(b.neighbors); b.flocks == nil || !maps.Equal(next, b.flocks) {
+			flocks = next
+			b.flocks = next
+		}
+	}
+	if !changed && flocks == nil {
 		return nil
 	}
-	batch := &graphBatch{}
+	batch := &graphBatch{Communities: flocks}
 	for _, e := range b.dirty {
 		batch.Entities = append(batch.Entities, e)
 	}
 	for id := range b.removed {
 		batch.Removed = append(batch.Removed, id)
 	}
-	if b.commDirty {
-		batch.Communities = map[string]string{}
-		for commID, members := range b.communities {
-			for _, m := range members {
-				batch.Communities[m] = commID
+	b.dirty = map[string]graphEntity{}
+	b.removed = map[string]struct{}{}
+	return batch
+}
+
+// minFlockSize is the smallest group that counts as a flock; singles and
+// pairs stay neutral in the pane.
+const minFlockSize = 3
+
+// groupFlocks maps each boid in a flock to its flock's ID. A flock is a
+// connected component of present boids, a neighbor link in either direction
+// connecting its endpoints and a link to an absent boid connecting nothing.
+// Each flock is named by its smallest member ID, so a flock whose membership
+// is unchanged keeps its name. Never nil.
+func groupFlocks(neighbors map[string][]string) map[string]string {
+	parent := make(map[string]string, len(neighbors))
+	for id := range neighbors {
+		parent[id] = id
+	}
+	find := func(id string) string {
+		for parent[id] != id {
+			parent[id] = parent[parent[id]]
+			id = parent[id]
+		}
+		return id
+	}
+	for id, ns := range neighbors {
+		for _, n := range ns {
+			if _, present := neighbors[n]; !present {
+				continue
+			}
+			if a, b := find(id), find(n); a != b {
+				parent[a] = b
 			}
 		}
 	}
-	b.dirty = map[string]graphEntity{}
-	b.removed = map[string]struct{}{}
-	b.commDirty = false
-	return batch
+	members := map[string][]string{}
+	for id := range neighbors {
+		root := find(id)
+		members[root] = append(members[root], id)
+	}
+	flocks := map[string]string{}
+	for _, ms := range members {
+		if len(ms) < minFlockSize {
+			continue
+		}
+		name := slices.Min(ms)
+		for _, m := range ms {
+			flocks[m] = name
+		}
+	}
+	return flocks
 }
 
 // isBoidKey filters ENTITY_STATES keys to boid entities.
@@ -186,44 +220,6 @@ func (s *Service) handleGraphStream(w http.ResponseWriter, r *http.Request) {
 	defer sub.Unsubscribe()
 	state.seedEntities(snap)
 
-	// COMMUNITY_INDEX is optional: it may not exist until clustering runs, and
-	// clustering can be starved indefinitely. A nil channel blocks forever in
-	// select, which is exactly the "no communities" behavior we want.
-	//
-	// Attachment is retried on the flush tick rather than attempted only once at
-	// connect: the bucket can appear long after a client connected, and the spec
-	// requires assignments to start flowing on the SAME connection without a
-	// reconnect. The retry is a nil check plus a method call, so it costs
-	// nothing once attached.
-	var (
-		communityDeltas <-chan []graphview.Delta[[]string]
-		communitySub    *graphview.Subscription[[]string]
-	)
-	defer func() {
-		if communitySub != nil {
-			communitySub.Unsubscribe()
-		}
-	}()
-	attachCommunities := func() {
-		if communityDeltas != nil {
-			return
-		}
-		cv := s.views.communityView()
-		if cv == nil {
-			return
-		}
-		csnap, csub, cerr := cv.SnapshotAndSubscribe(ctx)
-		if cerr != nil {
-			s.logger.Debug("community view not subscribable yet; retrying",
-				"error", cerr.Error())
-			return
-		}
-		communitySub = csub
-		state.seedCommunities(csnap)
-		communityDeltas = csub.Deltas()
-	}
-	attachCommunities()
-
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -252,17 +248,7 @@ func (s *Service) handleGraphStream(w http.ResponseWriter, r *http.Request) {
 			}
 			state.applyEntityDeltas(deltas)
 
-		case deltas, open := <-communityDeltas:
-			if !open {
-				// Losing communities is not fatal — the pane falls back to
-				// neutral colors. Stop selecting on the dead channel.
-				communityDeltas = nil
-				continue
-			}
-			state.applyCommunityDeltas(deltas)
-
 		case <-ticker.C:
-			attachCommunities()
 			batch := state.flush()
 			if batch == nil {
 				continue

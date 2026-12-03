@@ -10,7 +10,6 @@ import (
 	"github.com/c360studio/semengine/component"
 	wsoutput "github.com/c360studio/semengine/output/websocket"
 	"github.com/c360studio/semengine/pkg/lifecycle"
-	graphclustering "github.com/c360studio/semengine/processor/graph-clustering"
 	graphindex "github.com/c360studio/semengine/processor/graph-index"
 	graphingest "github.com/c360studio/semengine/processor/graph-ingest"
 	"github.com/c360studio/semengine/processor/rule"
@@ -33,10 +32,9 @@ func RegisterAll(registry *component.Registry) error {
 // (port-zone-steering-rules D1).
 func RegisterWithControls(registry *component.Registry, controls *api.Controls, manager *lifecycle.Manager) error {
 	upstream := []func(*component.Registry) error{
-		wsoutput.Register,        // frames → browser
-		graphingest.Register,     // zone + boid entities → ENTITY_STATES
-		graphindex.Register,      // relationship indexes
-		graphclustering.Register, // flock communities (COMMUNITY_INDEX); removed by #27
+		wsoutput.Register,    // frames → browser
+		graphingest.Register, // zone + boid entities → ENTITY_STATES
+		graphindex.Register,  // relationship indexes
 		func(r *component.Registry) error { return registerRules(r, manager) }, // zone transitions → steering
 	}
 	for _, register := range upstream {

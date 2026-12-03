@@ -44,8 +44,8 @@ func (s scriptedSource) WatchAll(context.Context, ...jetstream.WatchOpt) (jetstr
 	return s.watchAll()
 }
 
-// entityOnly opens the entity bucket through open and keeps the community
-// bucket absent, counting entity opens.
+// entityOnly opens the entity bucket through open and answers any other
+// bucket as absent, counting entity opens.
 func entityOnly(opens *atomic.Int32, open func(n int32) graphview.WatcherSource) openFunc {
 	return func(_ context.Context, bucket string) (graphview.WatcherSource, error) {
 		if bucket != entityStatesBucket {

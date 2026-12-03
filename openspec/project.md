@@ -49,7 +49,8 @@ The hybrid split — physics in-process, substrate at event rates:
   human rates), never position updates.
 - **Graph snapshots at a dial**: boid entities + neighbor triples flow through
   `graph-ingest` at a tunable cadence (default low; cranked deliberately for
-  profiling). Flock membership in the UI = `graph-clustering` communities.
+  profiling). Flock membership in the UI = connected groups of applied
+  `flock.neighbor.of` links, computed in the graph stream (#19, #27).
 - **Egress**: `output/websocket` streams flock snapshots to the browser at tick
   rate (at-most-once; slow clients drop frames, never backpressure physics).
 

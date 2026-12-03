@@ -64,7 +64,7 @@ func TestFactoryBindsControlsAfterServiceConstruction(t *testing.T) {
 // spec: migration-qualification / The host owns substrate work it starts on SemEngine
 // spec: zone-steering / Rules translate transitions into steering modifiers
 func TestRegisterWithControlsRegistersTheFlow(t *testing.T) {
-	want := []string{"graph-clustering", "graph-index", "graph-ingest", "rule-processor", "sim", "websocket"}
+	want := []string{"graph-index", "graph-ingest", "rule-processor", "sim", "websocket"}
 	for name, manager := range map[string]*lifecycle.Manager{
 		"no manager":   nil,
 		"with manager": lifecycle.NewManager(nil, slog.Default()),

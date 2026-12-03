@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { GraphStream } from "$lib/stores/graph.svelte";
-  import { communityColor } from "$lib/stores/graph.svelte";
 
   let { stream }: { stream: GraphStream } = $props();
 
@@ -55,10 +54,10 @@
         // load asynchronously, so the first run of this effect bails below; if it
         // bails having only read `stream.nodes` (a plain field — reading it does
         // not subscribe, only touching the map's contents does), its sole
-        // dependency is `communities`. When clustering has not run, COMMUNITY_INDEX
-        // is empty, batches carry no `communities` key, that state is never
-        // reassigned, and the effect never re-runs — leaving the pane permanently
-        // empty even though entities are streaming fine.
+        // dependency is `communities`. Batches whose flocks did not change carry
+        // no `communities` key, that state is not reassigned, and the effect
+        // would not re-run — leaving the pane frozen even though entities are
+        // streaming fine.
         void nodes.size;
         if (!graph || !sigma) return;
 
@@ -72,7 +71,7 @@
             x: n.x,
             y: -n.y,
             size: 3,
-            color: communityColor(communities[id]),
+            color: stream.palette.color(communities[id]),
           };
           if (graph.hasNode(id)) {
             graph.setNodeAttribute(id, "x", attrs.x);
@@ -121,7 +120,7 @@
   {/if}
   {#if hovered}
     <div class="hover-info">
-      {hovered.split(".").pop()} · {stream.communities[hovered] ?? "no community"}
+      {hovered.split(".").pop()} · {stream.communities[hovered] ?? "no flock"}
     </div>
   {/if}
 </div>
