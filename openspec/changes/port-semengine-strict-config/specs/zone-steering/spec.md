@@ -2,7 +2,7 @@
 
 ### Requirement: Zone steering is suspended until the rule processor returns
 While the host is built without the rule processor, the flow configuration SHALL keep the rule-processor
-component disabled, the host SHALL boot without it, and rule requests SHALL answer 503 saying zone rules are
+component disabled and the sim's steering input not required, the host SHALL boot without it, and rule requests SHALL answer 503 saying zone rules are
 unavailable on this substrate. The other requirements of this capability do not hold during the suspension.
 Owner: epic #16. Exit: #29 registers the rule processor and removes this requirement.
 

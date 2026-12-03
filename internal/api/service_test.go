@@ -220,12 +220,21 @@ func TestToggleRejections(t *testing.T) {
 	}
 }
 
+// spec: zone-steering / Zone steering is suspended until the rule processor returns
 func TestUnavailableWithoutRuleProcessor(t *testing.T) {
 	_, mux, _, _ := newTestService(t, false, false)
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/boids/rules", nil))
-	if rec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("GET without rule processor = %d, want 503", rec.Code)
+	for _, req := range []*http.Request{
+		httptest.NewRequest(http.MethodGet, "/boids/rules", nil),
+		httptest.NewRequest(http.MethodPut, "/boids/rules/flee", strings.NewReader(`{"enabled": false}`)),
+	} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Fatalf("%s %s without rule processor = %d, want 503", req.Method, req.URL.Path, rec.Code)
+		}
+		if got, want := strings.TrimSpace(rec.Body.String()), "zone rules are unavailable on this substrate"; got != want {
+			t.Fatalf("%s %s body = %q, want %q", req.Method, req.URL.Path, got, want)
+		}
 	}
 }
 
