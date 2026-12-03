@@ -29,14 +29,18 @@ graph-clustering and COMMUNITY_INDEX leave the code, config and docs; the set-as
 
 Non-goals: graph-index stays (the sweep measures its write load, `cmd/sweep/main.go:476-553`); physics and the
 publisher do not change; neighbor retraction is #26's; `migration-qualification` wording is #30's; historical
-`docs/perf` and `docs/migration` evidence is not rewritten.
+`docs/perf` and `docs/migration` evidence is not rewritten; `AGENTS.md:36,49-50` is a gate file and keeps its LPA
+mention for a later AGENTS.md refresh, so this PR needs no gate-change approval.
 
 ## Decisions
 
 ### D1. Where the grouping runs
 
-- **A (recommended): in each client's bridge, at flush.** The bridge keeps the full entity → neighbors map it has
-  been sent (snapshot plus deltas) and, when any entity changed, recomputes flocks and sends the map if it differs.
+- **A (ruled, judge on PR #51, 2026-12-03T12:02:22Z): in each client's server-side SSE bridge, at flush.** The bridge
+  seeds its full entity → neighbors map from the shared graphview snapshot, applies that client's deltas and, at a
+  flush where any entity changed, regroups. It sends the full assignment map on initial sync and whenever the map
+  differs from the last one sent, including an empty map (`"communities":{}`, so not `omitempty` on an empty map)
+  when the last flock disappears.
   Cost: one pass over boids and edges per changed flush per client, microseconds at 200 boids. Blast radius:
   `graphstream.go` only; no new goroutine or lifecycle. Colors follow exactly what that client was sent.
   Forecloses nothing: a shared grouper can replace it later. Tagged `// shortcut:` with that upgrade trigger.
@@ -47,8 +51,8 @@ Adopter seam: none outside this repository; the wire format is unchanged, so an 
 
 ### D2. What counts as a flock
 
-- **A (recommended): connected components** over neighbor relationships read in either direction, ignoring
-  relationships to boids absent from the state; components under three boids stay unassigned (the old
+- **A (ruled, judge on PR #51, 2026-12-03T12:02:22Z): connected components** of present boids, a link in either direction
+  connecting its endpoints, absent endpoints ignored; components under three boids (singles, pairs) stay neutral (the old
   `min_community_size: 3`). Exact for "visibly separate flocks"; a single touching pair joins two flocks, which is
   what "merges when the flocks merge" asks for.
 - **B: color every component, singletons included.** Stray boids then take palette colors and crowd out the flocks.
@@ -57,16 +61,17 @@ Adopter seam: none outside this repository; the wire format is unchanged, so an 
 
 ### D3. Flock identity and color
 
-- **A (recommended): the server names a flock by its smallest member ID; the UI gives each live flock a free palette
-  slot and keeps it while the flock lives.** Distinct colors for up to 8 live flocks; a merge keeps one of the two
-  colors; past 8 the extra flocks fall back to the hash. UI change in `graph.svelte.ts` only.
+- **A (ruled, judge on PR #51, 2026-12-03T12:02:22Z): the server names a flock by its smallest member ID; the UI keeps a
+  palette slot while that ID persists and reuses released slots for new IDs.** Distinct colors for up to eight live
+  flocks; a merged flock keeps its surviving ID's color; past eight, extra flocks take hash colors. UI change in `graph.svelte.ts` only.
 - **B: keep hash coloring.** No UI change, but two flocks share a color one time in eight, so the done-when check
   fails by chance.
 
 ## Risks / Trade-offs
 
 - Until #26 retracts emptied neighbor sets on SemEngine, a stale relationship can keep two separated flocks joined
-  in the pane. The grouping is correct for the applied state; the browser check (#30) should run after #26 lands.
+  in the pane. The grouping is correct for the applied state; the browser split check (#30) runs after #26's
+  retraction lands (PR #50), as ruled under D2.
 - Per-client recompute (D1 A) grows with clients times boids; the load dial raises write rate, not boid count.
 
 ## Migration Plan
@@ -76,6 +81,9 @@ afterwards. Rollback is a revert. Shared files with siblings: `configs/flock.jso
 
 ## Open Questions
 
-- **Q1 (owner): D1 placement.** Recommended: A, per-client grouping in the bridge.
-- **Q2 (owner): D2 threshold.** Recommended: A, connected components with flocks of three or more.
-- **Q3 (owner): D3 coloring.** Recommended: A, sticky palette slots in the UI.
+All ruled option A by the judge on PR #51 (2026-12-03T12:02:22Z, codex (gpt-6.2-astra, high)); approval of this
+document at its new digest is still pending.
+
+- **Q1: D1 placement.** Ruled A: per-client grouping in the server-side SSE bridge.
+- **Q2: D2 threshold.** Ruled A: connected components of at least three present boids.
+- **Q3: D3 coloring.** Ruled A: smallest-member ID, sticky palette slots, hash colors past eight.

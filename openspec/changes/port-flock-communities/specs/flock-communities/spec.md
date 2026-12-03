@@ -68,6 +68,11 @@ The wire format and flush cadence are unchanged.
 - **THEN** that batch omits the assignment map, and the next batch after a
   flock changes carries the full map
 
+#### Scenario: The last flock disappearing is sent
+- **GIVEN** a client whose last sent assignments name at least one flock
+- **WHEN** a batch is flushed after every flock has shrunk below three boids
+- **THEN** that batch carries an empty assignment map
+
 #### Scenario: Snapshot and stream do not overlap or gap
 - **GIVEN** entities are being written continuously while a client connects
 - **WHEN** the client receives its initial sync and then its first batches
