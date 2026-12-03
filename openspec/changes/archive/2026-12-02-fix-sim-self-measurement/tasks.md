@@ -33,5 +33,5 @@
 ## 6. Follow-up, verification and close
 
 - [x] 6.1 File the flock-wide-measures issue (Q2): #41, unplaced, linked from #33.
-- [ ] 6.2 `task verify` passes; `task test:spec` resolves every new test's `// spec:`.
-- [ ] 6.3 Archive this change after the approving review record.
+- [x] 6.2 `task verify` passes; `task test:spec` resolves every new test's `// spec:`.
+- [x] 6.3 Archive this change after the approving review record.
