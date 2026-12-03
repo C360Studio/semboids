@@ -5,6 +5,8 @@
 ## 2. Baseline and branch
 
 - [ ] 2.1 Per Q1 (ruled (a)), once the owner has cut `semengine-port` with CI on it, retarget PR #47 there. Check: `gh pr view 47 --json baseRefName`.
+  Open at archive: `semengine-port` is not on origin yet (gate-file PR #48 awaits the owner); the coordinator releases
+  the retarget, a merge of the port base (never a rebase) and the arm.
 - [x] 2.2 At the base commit, record passing tests by package and full name for `go test -race -count=1 -json ./...`
   and the same with `-tags=integration`, `TZ=UTC` (method of `archive/2026-12-02-add-consumer-nats-fixture` task 2.1).
   Check: totals and commit quoted in the PR body.
@@ -80,4 +82,4 @@
 
 ## 9. Close
 
-- [ ] 9.1 After the approving review record, archive this change in a document-only commit.
+- [x] 9.1 After the approving review record (round 3 APPROVE at `8866cee`, PR #47 comment 7366332344), archive this change in a document-only commit.
