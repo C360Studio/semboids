@@ -123,8 +123,18 @@
   with the last delete error) before draining, checking absence and classifying the log. Overlays: a success
   witness delayed 4 s passes schedules 1, 1-control and 2; a release-without-waiting fence with that delay still
   fails schedule 2 on attempt 1 as "recreated".
-- [x] 6.4 The restart schedule's absence checks accept only a classified not-found; any other read error keeps
-  waiting.
+- [x] 6.4 The restart schedule's waits (the retained boid's reclaim, live boids' position facts) count only a
+  classified not-found as absence and re-poll on any other read error. That is right for a readiness wait and wrong
+  for a verdict: a transport failure followed by a later not-found would pass. Task 7.4 makes every final absence
+  verdict a single read.
+- [x] 6.5 Flake: one uncaptured negative-control failure under `-race` with concurrent load (~1 in 30 runs) was not
+  reproduced in 70 runs (two parallel loops). Two load-only classes that could have caused it are handled at 383dd38:
+  - `fenceRig.entity` re-polls a read error other than a classified not-found within the attempt's deadline, for
+    the readiness waits; the final absence verdicts still call it and move to the single read in task 7.4.
+  - A held snapshot that is never observed applied (with `max_deliver` 1, a retryable failure Naks its only delivery
+    and nothing logs it) is inconclusive and retried, not a fence verdict.
+  graph-ingest warnings now reach the test log. Overlays: the release-early mutant still reports `detection`, and a
+  lost held snapshot exhausts as inconclusive in both the schedule and its control; 40/40 `-race` runs passed after.
 
 
 ## 7. Reused-ID lifetimes (round 2 finding 1, option B, design D5; after task 1.1)
@@ -144,15 +154,17 @@
   closed key's Create without holding a worker, runs it on release, and treats "already managed" as a failure for a
   successor. Check: unit tests over the publisher and creator.
 - [ ] 7.4 Qualifier: extend `restartThenSpawn` (two seeds, retained culled ID 2, real allocator, watcher, creator,
-  publisher and reclaimer; bounded event waits) with both spawn orderings as the boid-lifecycle scenarios state,
-  including the interval after marker release and before delete completion; in both, cull the successor through
-  lifecycle with duplicate culled updates and require its own removal, marker and one fenced delete, then classified
-  not-found. Existing schedules stay. Check: mutants reopening the key early and restoring process-long `seen[id]`
-  report `detection`; `task verify` and the integration gate pass.
-- [x] 6.5 Flake: one uncaptured negative-control failure under `-race` with concurrent load (~1 in 30 runs) was not
-  reproduced in 70 runs (two parallel loops). Two load-only classes that could have caused it are now handled:
-  - A read error other than a classified not-found is retried within the attempt's deadline instead of failing.
-  - A held snapshot that is never observed applied (with `max_deliver` 1, a retryable failure Naks its only delivery
-    and nothing logs it) is inconclusive and retried, not a fence verdict.
-  graph-ingest warnings now reach the test log. Overlays: the release-early mutant still reports `detection`, and a
-  lost held snapshot exhausts as inconclusive in both the schedule and its control; 40/40 `-race` runs passed after.
+  publisher and reclaimer; bounded event waits) with both spawn orderings as the boid-lifecycle scenarios state:
+  - Spawn before the old delete: hold the old fence and delete, request the spawn, keep ticks and snapshots running,
+    and witness an unrelated boid's progress, no successor Create or graph write for 2 and boid 2 still culled,
+    including the interval after marker release and before delete completion; release the delete, then witness the
+    fresh admission.
+  - Spawn after the old delete: witness the old delete's success and boid 2's authoritative absence, then spawn.
+  - In both: observe the successor active at ID 2 with a fresh position, then stop periodic snapshots (dial to
+    zero); cull it through lifecycle with duplicate culled updates; witness its own physics removal, its own marker
+    and one successful fenced delete; drain graph-ingest; then require a classified not-found.
+  - Every absence verdict (the two above and the existing schedules' final checks) is a single authoritative read:
+    a classified not-found passes; a present entity, a transport failure or any other read error fails the check
+    and is never re-polled into a later not-found. Re-polling stays only in readiness waits (6.4, 6.5).
+  Existing schedules stay. Check: mutants reopening the key early, restoring process-long `seen[id]` and re-polling
+  the absence verdict report `detection`; `task verify` and the integration gate pass.

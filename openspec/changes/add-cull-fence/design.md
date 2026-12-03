@@ -42,21 +42,20 @@ and barrier, one fence waiter. Blast radius: `internal/boidgraph/publisher.go`, 
 (c) **Repair**: delete again when the ID reappears; the ghost is visible and needs a journal (SemSource PR #223).
 
 **D2. The release condition.** Ruled: **(a) a fence marker plus graph-ingest's applied sequence, read only through a
-supported graph-ingest read** (Q2). After the publisher confirms, the waiter publishes one fence marker for the boid
-with `PublishToStreamWithAck`: a SemBoids-owned Graphable built from the boid's entity ID alone, carrying one triple,
-a reclaim-fence predicate whose value is a token unique to this cull, and no position, velocity, neighbor or lifecycle
-facts. It needs no earlier snapshot, so a boid culled before its first snapshot (dial at zero,
-`internal/sim/component.go:345-348`) or a lifecycle-only culled entry replayed at boot is fenced the same way; runtime
-triples need no vocabulary declaration (`internal/boidgraph/vocabulary.go:11-14`). Its stream sequence F is the fence
-and is above every sequence that can carry the boid. The boid is released when graph-ingest reports, through the read
-requested in C360Studio/semengine#863, that it has applied the boid's input F or a newer one in the current stream
-generation. That record is written on the boid's lane only after the marker was written, and so after every delivery
-queued ahead of it on that lane, including one held past its final ack wait; a delivery of the boid that reaches the
-lane after F is older than F and takes the late path that never creates an absent entity, even after the delete.
-Not reached (a missing record included), a read error, a failed marker publish, or a dropped marker keeps the boid
-pending until the next start re-fences it; only failed operations count as errors (finding 3 ruling, Q3); no cache
-miss or absence of snapshot state licenses a delete. One waiter polls every 250 ms only while reclaims are pending.
-Cost: one publish per cull and one read per pending boid per poll.
+supported read** (Q2). After the publisher confirms, the waiter publishes one fence marker for the boid with
+`PublishToStreamWithAck`: a SemBoids-owned Graphable holding only the entity ID and one reclaim-fence triple whose value
+is a token unique to this cull (no position, neighbor or lifecycle facts). It needs no earlier snapshot, so a boid
+culled before its first snapshot (dial at zero) or a lifecycle-only culled entry replayed at boot is fenced the same
+way. Its stream sequence F is the fence and is above every sequence that can carry the boid. The boid is released when
+graph-ingest reports, through its `appliedSequence` read (semengine#863), that it has applied the boid's input F or a
+newer one in the current stream generation. That record is written on the boid's lane after every delivery queued ahead
+of the marker, including one held past its final ack wait; a delivery reaching the lane after F is older than F and
+takes the late path that never creates an absent entity, even after the delete. With the marker published, the waiter
+keeps polling that same fence in the same run: a not-reached reply (a missing record included) adds no error, a failed
+read adds one per attempt, and a later reached reply releases exactly one fenced delete, with no restart (Q3). A failed
+marker publish adds one error and leaves no sequence to poll: that boid, like one whose marker graph-ingest never
+applies, stays pending until the next start re-fences it. No cache miss or absence of snapshot state licenses a delete.
+One waiter polls every 250 ms while any are pending. Cost: one publish per cull and one read per pending boid per poll.
 (b) **Marker visible and ack floor ≥ F**: visible while its stamp failed (Q2 ruling). (c) **Ack floor ≥ F unless the
 `MAX_DELIVERY_EVENTS` ledger names a sequence ≤ F**: the ledger fills asynchronously. (d) **Ack floor alone**: fails.
 
