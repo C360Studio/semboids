@@ -32,10 +32,10 @@ SHALL be surfaced via log and metric.
 After the snapshot publisher confirms it will not publish a culled boid
 again, the sim SHALL publish one fence snapshot of the boid, take its stream
 sequence as the fence, and SHALL NOT delete the boid until graph-ingest's
-applied-sequence record for that boid and the ENTITY stream is at or above
-it. Any doubt (missing record, read or publish error) SHALL keep the boid
-pending. Polling SHALL run off the physics loop, with no deadline, and the
-fence SHALL NOT be persisted.
+supported applied-sequence read reports that boid applied through the fence
+in the current stream generation. Any doubt SHALL keep the boid pending.
+Polling SHALL run off the physics loop, with no deadline, and the fence
+SHALL NOT be persisted.
 
 #### Scenario: A pre-cull snapshot already in the stream cannot recreate the boid
 - **GIVEN** a boid whose pre-cull snapshot has been accepted by the ENTITY
@@ -60,7 +60,7 @@ fence SHALL NOT be persisted.
 
 #### Scenario: A failed applied-sequence read never deletes
 - **GIVEN** a pending reclaim
-- **WHEN** reading the boid's applied-sequence record fails or finds none
+- **WHEN** the applied-sequence read fails or finds nothing for the boid
 - **THEN** the boid stays pending and the failure is counted, and the
   pending gauge still includes it
 

@@ -9,8 +9,9 @@ Approving accepts the recommended option of each decision unless you name anothe
 - When a boid is culled, its graph entry is deleted only after every snapshot that could still carry that boid has
   been taken in by the graph, so a snapshot already on its way can no longer bring the culled boid back.
 - To know that those snapshots have been taken in, SemBoids sends one last copy of the boid after it stops sending
-  snapshots, and waits until the graph's own record says that copy has been written; the graph refuses anything
-  older for that boid from then on. This reads a record the graph keeps for itself (design question Q2).
+  snapshots, and waits until the graph says, through a read it supports, that this copy has been written; anything
+  older for that boid can no longer bring it back. That read does not exist yet and has been requested from
+  SemEngine, so culled boids can still come back until it ships and the fix is built on it.
 - When the graph falls behind, culled boids stay in the graph marked as culled until the backlog clears, and a gauge
   shows how many are waiting, rather than being deleted early and possibly coming back.
 - The test that proves the fix makes the graph hold a pre-cull snapshot past its last delivery deadline while other
@@ -27,8 +28,8 @@ designs that fence (#23); #37 builds it.
 ## What Changes
 
 - The snapshot publisher stops publishing a culled boid and confirms it between batches.
-- Reclamation then publishes one fence snapshot of the boid and waits until graph-ingest's applied-sequence record
-  for the boid reaches the fence's stream sequence, then issues today's revision-fenced delete and retry policy.
+- Reclamation then publishes one fence snapshot of the boid and waits until graph-ingest reports, through a supported
+  read (C360Studio/semengine#863), the boid applied through the fence's stream sequence; then today's delete runs.
 - The retained qualifier is rewritten to hold a delivered pre-cull snapshot past its final ack wait.
 - Specs: `boid-lifecycle` (MODIFIED reclamation, ADDED fence), `graph-snapshots` (ADDED publisher exclusion).
 
@@ -40,8 +41,8 @@ once per cull and reads substrate state once per poll while reclaims are pending
 ## Non-goals
 
 - Implementing the fence: #37 builds and first proves it on the SemEngine port branch (Q1, ruled 2026-12-03).
-- Making graph-ingest reject a snapshot that arrives after a delete: deferred upstream (semengine#18); nothing new to
-  file.
+- Making graph-ingest reject a snapshot that arrives after a delete: deferred upstream (semengine#18).
+- Reading graph-ingest's applied-sequence bucket directly (Q2); the supported read is filed as semengine#863.
 - The boot race where a re-seeded boid's create runs after its retained culled entry was reclaimed (design Risks).
 
 Closes #23 on acceptance of this design; #37 implements it.

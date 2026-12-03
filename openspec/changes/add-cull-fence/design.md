@@ -27,8 +27,10 @@ Drafted by claude (opus, high) as the developer run on #23, read at `1fbc86a` ag
   that would perform the held write, after every delivery queued ahead of it.
 - The retained qualifier publishes the held bytes after the delete (`reclamation_qualification_test.go:46-50`).
 - `PublishToStreamWithAck` returns the stream sequence (semstreams `natsclient/stream.go:977-981`). The bucket name is
-  the exported `graph.BucketGraphIngestAppliedSeq` (`component.go:1239`); its value codec, an 8-byte big-endian
-  sequence keyed `<entityID>/<stream>` (`keyed_ingest.go:75-77,289-296`), is graph-ingest-internal.
+  the exported `graph.BucketGraphIngestAppliedSeq` (`component.go:1239`), but its value has no supported decoder:
+  8 bytes here (`keyed_ingest.go:289-296`), 16 bytes with the stream generation first at SemEngine `v0.1.0-alpha.10`,
+  where an older input of the same generation takes a late path that never creates an absent entity (semengine
+  `processor/graph-ingest/keyed_ingest.go:51-111,308-331`).
 
 ## Goals / Non-Goals
 
@@ -49,20 +51,22 @@ clustering and rule keys on. Forecloses stable IDs across restarts.
 (a private journal, the shape SemSource removed in its PR #223). Adopter seam for (a): reclaims arrive later, by the
 ingest backlog; doing nothing leaves resurrection in place.
 
-**D2. The release condition.** Recommended: **(a) a fence snapshot plus graph-ingest's applied sequence.** After the
-publisher confirms, the waiter publishes one more Graphable for the boid (its last published state, changing no
-lifecycle triple) with `PublishToStreamWithAck`; its stream sequence F is the fence and is above every sequence that
-can carry the boid. The boid is released when the boid's applied sequence for the ENTITY stream is ≥ F. That stamp is
-written on the boid's lane only after the fence snapshot was written, and so after every earlier delivery queued ahead
-of it, including one held past its final ack wait; any delivery of the boid that reaches the lane later has a sequence
-≤ F and is dropped before writing (Context). A missing key, a read error, a failed fence publish, or a dropped fence
-snapshot keeps the boid pending and counted until the next start re-fences it; nothing deletes on doubt. One waiter
-polls every 250 ms only while reclaims are pending. Cost: one publish per cull and one KV read per pending boid per
-poll. Forecloses: SemBoids reads a graph-ingest bucket it does not own, so the port must re-prove its codec (Q2). (b)
-**Fence snapshot visible in ENTITY_STATES and ack floor ≥ F**: reads only public facts, but if the fence write lands
-and its stamp then fails until max delivery, an older held delivery can still write after the delete. (c) **Ack floor
-≥ F, held while the `MAX_DELIVERY_EVENTS` ledger names a sequence ≤ F**: the ledger is filled asynchronously, so a
-release can read it before the advisory lands. (d) **Ack floor alone**: the judge's counterexample; rejected.
+**D2. The release condition.** Ruled: **(a) a fence snapshot plus graph-ingest's applied sequence, read only through a
+supported graph-ingest read** (Q2). After the publisher confirms, the waiter publishes one more Graphable for the boid
+(its last published state, changing no lifecycle triple) with `PublishToStreamWithAck`; its stream sequence F is the
+fence and is above every sequence that can carry the boid. The boid is released when graph-ingest reports, through the
+read requested in C360Studio/semengine#863, that it has applied the boid's input F or a newer one in the current
+stream generation. That record is written on the boid's lane only after the fence snapshot was written, and so after
+every earlier delivery queued ahead of it, including one held past its final ack wait; any delivery of the boid that
+reaches the lane later is older than F and is dropped (frozen pin) or takes the late path that never creates an absent
+entity (alpha.10) (Context). Not-found, a read error, a failed fence publish, or a dropped fence snapshot keeps the
+boid pending and counted until the next start re-fences it; nothing deletes on doubt. One waiter polls every 250 ms
+only while reclaims are pending. Cost: one publish per cull and one read per pending boid per poll. Forecloses:
+shipping the fence before semengine#863 ships; hold 1 stays open until then.
+(b) **Fence snapshot visible in ENTITY_STATES and ack floor ≥ F**: public facts only, but the fence can be visible
+while its stamp failed, and exhaustion can then let an older delivery write after the delete (Q2 ruling). (c) **Ack
+floor ≥ F, held while the `MAX_DELIVERY_EVENTS` ledger names a sequence ≤ F**: the ledger fills asynchronously, so a
+release can read it before the advisory lands. (d) **Ack floor alone**: the first decline's counterexample.
 
 **D3. Under sustained backlog.** Recommended: **(a) wait without a deadline**; the boid stays `phase=culled` in the
 graph and a `boids_lifecycle_reclaims_pending` gauge shows the queue. (b) Delete after a deadline: reopens
@@ -86,17 +90,16 @@ Nothing new is persisted. The intent is the `phase=culled` triple already in ENT
 initial sync (`lifecycle.go:124-162`) replays each retained culled boid through the same fence, so the fence covers
 both the old process's queued snapshots and the new process's re-seeded copy of that boid. A batch already handed to
 the stream when the cull lands has a sequence below the fence: it is applied before the fence snapshot on the boid's
-lane, or dropped as stale after it. graph-ingest runs in the SemBoids process (`configs/flock.json:154-158`), and its
-applied-sequence bucket is durable, so the argument holds across a restart.
+lane, or, arriving later, cannot create the boid (Context). graph-ingest runs in the SemBoids process (`configs/flock.json:154-158`), and its
+applied-sequence record is durable, so the argument holds across a restart.
 
 ## Risks / Trade-offs
 
-- Reclaim latency grows with ingest backlog (D3).
 - Boot race, pre-existing and out of scope: a re-seeded boid's `Manager.Create` (`lifecycle.go:287-306`) can run after
   its retained culled entry is reclaimed and recreate it `active` (deterministic IDs across restarts, not snapshots).
-- The applied-sequence read depends on graph-ingest internals (Q2); #37 re-proves name, key and codec on SemEngine.
-- A stream-generation reset (semengine#15) leaves an old high stamp: the boid releases at once, but the same stamp
-  makes graph-ingest drop every older-sequence delivery of it, so no write can follow the delete.
+- Reclaim latency grows with ingest backlog (D3). The fence cannot ship before semengine#863; until then culled
+  boids can still be recreated (hold 1 open).
+- A recreated or restored stream can carry an old generation (an alpha.10 declared limitation; semengine#15).
 - A second graph-ingest instance on the same consumer would break the one-lane-per-boid argument.
 
 ## Migration Plan
@@ -108,11 +111,10 @@ moves the passing qualifier into the ordinary integration gate, and archives the
 
 ## Open Questions
 
-- **Q1 — ruled 2026-12-03** by a judge, codex (gpt-6.2-astra, high), on PR #43: the recommended option. #37 builds and
-  first proves the fence on the port branch in milestone 2; this PR closes #23 on design acceptance and merges the
-  change unarchived; the frozen-pin baseline (#17) stays without the fence. #23's done-when was edited to match.
-- **Q2 (needs a ruling).** May SemBoids read graph-ingest's `GRAPH_INGEST_APPLIED_SEQ` bucket (D2 a)? semengine#18
-  calls it operational state with a private codec. Recommended: **(a) yes, read-only**, keyed and decoded as at the
-  pin, re-proved by #37 on SemEngine, with a SemEngine issue asking for a public per-entity applied-sequence read
-  filed by #37 if the port changes it. (b) No: use D2 (b) and record its stamp-failure residual on hold 1.
-  (c) No: file that SemEngine issue now and keep hold 1 open until a public read ships.
+- **Q1 — ruled 2026-12-03** on PR #43 (judge, codex gpt-6.2-astra, high): the recommended option, as in the
+  Migration Plan; the frozen-pin baseline (#17) stays without the fence; #23's done-when was edited to match.
+- **Q2 — ruled 2026-12-03** by a judge, codex (gpt-6.2-astra, high), on PR #43: **(c)**. SemBoids does not read
+  `GRAPH_INGEST_APPLIED_SEQ` itself: graph-ingest owns the meaning of the fact that licenses the delete, and the
+  alpha.10 record already changed format. Filed C360Studio/semengine#863 for a supported, generation-aware read of
+  one entity's applied sequence. Hold 1 stays open until it ships and #37 proves the reclaim on the port branch,
+  including the late-input-skips-creation behavior. No questions remain open.
