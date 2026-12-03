@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c360studio/semboids/internal/natstest"
 	"github.com/c360studio/semstreams/component"
 	"github.com/c360studio/semstreams/graph"
 	"github.com/c360studio/semstreams/message"
@@ -83,10 +84,10 @@ func spikeContract() projection.Contract {
 // publishTwoClusters creates two fully-connected 4-boid clusters with no
 // cross edges (boids 0-3 and 4-7) via the typed mutation client (beta.160:
 // the create_with_triples wire op is retired; entity.create is strict).
-func publishTwoClusters(t *testing.T, ctx context.Context, tc *natsclient.TestClient) {
+func publishTwoClusters(t *testing.T, ctx context.Context, nc *natsclient.Client) {
 	t.Helper()
 	mutations, err := projection.NewMutationClient(projection.MutationClientConfig{
-		NATS:      tc.Client,
+		NATS:      nc,
 		Contracts: []projection.Contract{spikeContract()},
 	})
 	if err != nil {
@@ -138,11 +139,8 @@ func TestLPADistinguishesDisjointFlocks(t *testing.T) {
 	// semstreams#461 (fixed in beta.136): virtual sibling/system-peer edges
 	// must be disabled via entity_id_edges for explicit-topology detection —
 	// with them on, all same-type entities merge into one community.
-	tc := natsclient.NewTestClient(t,
-		natsclient.WithE2EDefaults(),
-		natsclient.WithStreams(natsclient.TestStreamConfig{
-			Name: "ENTITY", Subjects: []string{"entity.>"},
-		}))
+	nc := natstest.New(t)
+	natstest.CreateStream(t, nc, "ENTITY", "entity.>")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -167,7 +165,7 @@ func TestLPADistinguishesDisjointFlocks(t *testing.T) {
 		}
 	}
 	deps := component.Dependencies{
-		NATSClient:      tc.Client,
+		NATSClient:      nc,
 		Logger:          slog.Default(),
 		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},
 		PayloadRegistry: payloadReg,
@@ -220,10 +218,10 @@ func TestLPADistinguishesDisjointFlocks(t *testing.T) {
 		},
 	})
 
-	publishTwoClusters(t, ctx, tc)
+	publishTwoClusters(t, ctx, nc)
 
 	// Poll COMMUNITY_INDEX for two disjoint communities.
-	bucket, err := tc.Client.WaitForBucket(ctx, "COMMUNITY_INDEX", 60*time.Second)
+	bucket, err := nc.WaitForBucket(ctx, "COMMUNITY_INDEX", 60*time.Second)
 	if err != nil {
 		t.Fatalf("COMMUNITY_INDEX bucket: %v", err)
 	}
