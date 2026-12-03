@@ -9,7 +9,8 @@ import (
 	"time"
 
 	"github.com/c360studio/semboids/internal/natstest"
-	"github.com/c360studio/semstreams/component"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/types"
 	natspkg "github.com/nats-io/nats.go"
 )
 
@@ -25,7 +26,7 @@ func TestFramesFlowThroughNATS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal config: %v", err)
 	}
-	disc, err := NewComponent(cfg, component.Dependencies{NATSClient: nc, Platform: component.PlatformMeta{Org: "c360", Platform: "semboids"}})
+	disc, err := NewComponent(cfg, component.Dependencies{NATSClient: nc, Platform: types.PlatformMeta{Org: "c360", Platform: "semboids"}})
 	if err != nil {
 		t.Fatalf("NewComponent: %v", err)
 	}

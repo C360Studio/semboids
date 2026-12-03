@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/c360studio/semstreams/pkg/graphview"
-	"github.com/c360studio/semstreams/service"
+	"github.com/c360studio/semengine/pkg/graphview"
+	"github.com/c360studio/semengine/service"
 )
 
 // spec: migration-qualification / Operational lifecycle has explicit evidence
@@ -86,16 +86,21 @@ func TestGraphViewsNilStopDoesNotCancel(t *testing.T) {
 }
 
 type blockedWatcher struct {
-	updates  chan jetstream.KeyValueEntry
-	stopping chan struct{}
-	release  chan struct{}
-	once     sync.Once
+	updates   chan jetstream.KeyValueEntry
+	stopping  chan struct{}
+	release   chan struct{}
+	once      sync.Once
+	closeOnce sync.Once
 }
 
 func (w *blockedWatcher) Updates() <-chan jetstream.KeyValueEntry { return w.updates }
+
+// Stop blocks until released, then closes the updates as nats.go does; at the
+// tag graphview reads updates until they close before Run returns.
 func (w *blockedWatcher) Stop() error {
 	w.once.Do(func() { close(w.stopping) })
 	<-w.release
+	w.closeOnce.Do(func() { close(w.updates) })
 	return nil
 }
 

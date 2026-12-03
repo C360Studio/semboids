@@ -10,9 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/c360studio/semstreams/graph"
-	"github.com/c360studio/semstreams/pkg/lifecycle"
-	"github.com/c360studio/semstreams/pkg/projection"
+	"github.com/c360studio/semengine/graph"
+	"github.com/c360studio/semengine/pkg/lifecycle"
+	"github.com/c360studio/semengine/pkg/projection"
 
 	"github.com/c360studio/semboids/internal/boidgraph"
 )

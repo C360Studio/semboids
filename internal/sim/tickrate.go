@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/c360studio/semstreams/metric"
+	"github.com/c360studio/semengine/metric"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -121,11 +121,11 @@ func newPhysicsMetrics(reg *metric.MetricsRegistry) *physicsMetrics {
 	}
 	ns, sub, svc := "boids", "physics", "boids"
 	ticks := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "ticks_total", Help: "Physics ticks processed."})
-	_ = reg.RegisterCounter(svc, "physics_ticks_total", ticks)
+	ticks = registered(reg, svc, "physics_ticks_total", ticks)
 	missed := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "missed_ticks_total", Help: "Physics ticks the ticker dropped, from wall-clock gaps of 1.5 periods or more."})
-	_ = reg.RegisterCounter(svc, "physics_missed_ticks_total", missed)
+	missed = registered(reg, svc, "physics_missed_ticks_total", missed)
 	rate := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: ns, Subsystem: sub, Name: "tick_rate_hz", Help: "Achieved tick rate over the last window of max(1s, 3 periods)."})
-	_ = reg.RegisterGauge(svc, "physics_tick_rate_hz", rate)
+	rate = registered(reg, svc, "physics_tick_rate_hz", rate)
 	return &physicsMetrics{ticks: ticks, missed: missed, rate: rate}
 }
 

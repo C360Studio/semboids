@@ -13,12 +13,12 @@ import (
 	"time"
 
 	"github.com/c360studio/semboids/internal/natstest"
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/payloadregistry"
-	"github.com/c360studio/semstreams/pkg/lifecycle"
-	graphingest "github.com/c360studio/semstreams/processor/graph-ingest"
-	rule "github.com/c360studio/semstreams/processor/rule"
-	"github.com/c360studio/semstreams/types"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/payloadregistry"
+	"github.com/c360studio/semengine/pkg/lifecycle"
+	graphingest "github.com/c360studio/semengine/processor/graph-ingest"
+	rule "github.com/c360studio/semengine/processor/rule"
+	"github.com/c360studio/semengine/types"
 	natspkg "github.com/nats-io/nats.go"
 
 	"github.com/c360studio/semboids/internal/boidgraph"
@@ -110,30 +110,32 @@ func startCullChain(
 		t.Fatalf("register payloads: %v", err)
 	}
 
+	// One Manager owns the flock.boid workflow. SemEngine's Dependencies carry
+	// none, so it is built first and handed to the rule processor (its
+	// lifecycle_transition action) and the sim (spawn Create) at registration.
+	mgr := lifecycle.NewManager(nc, slog.Default())
+	if err := mgr.Register(boidgraph.BoidWorkflow()); err != nil {
+		t.Fatalf("register boid workflow: %v", err)
+	}
+
 	registry := component.NewRegistry()
 	for name, register := range map[string]func(*component.Registry) error{
 		"graph-ingest": graphingest.Register,
-		"rule":         rule.Register,
-		"sim":          Register,
+		"rule": func(r *component.Registry) error {
+			return rule.RegisterWith(r, rule.Extensions{LifecycleManager: mgr})
+		},
+		"sim": func(r *component.Registry) error { return RegisterWithFactory(r, NewFactory(mgr)) },
 	} {
 		if err := register(registry); err != nil {
 			t.Fatalf("register %s: %v", name, err)
 		}
 	}
 
-	// One Manager owns the flock.boid workflow — the framework fans it to the
-	// rule processor (lifecycle_transition) and the sim (spawn Create) via deps.
-	mgr := lifecycle.NewManager(nc, slog.Default())
-	if err := mgr.Register(boidgraph.BoidWorkflow()); err != nil {
-		t.Fatalf("register boid workflow: %v", err)
-	}
-
 	deps := component.Dependencies{
-		NATSClient:       nc,
-		Logger:           slog.Default(),
-		Platform:         component.PlatformMeta{Org: "c360", Platform: "semboids"},
-		PayloadRegistry:  payloadReg,
-		LifecycleManager: mgr,
+		NATSClient:      nc,
+		Logger:          slog.Default(),
+		Platform:        types.PlatformMeta{Org: "c360", Platform: "semboids"},
+		PayloadRegistry: payloadReg,
 	}
 
 	// graph-ingest first: it serves graph.mutation.entity.* (create/update/
@@ -143,7 +145,7 @@ func startCullChain(
 		"ports": map[string]any{
 			"inputs": []map[string]any{
 				{"name": "entity_stream", "config": map[string]any{"kind": "jetstream", "stream_name": "ENTITY", "subjects": []any{"entity.>"}}},
-				{"name": "graph_mutations", "required": true, "config": map[string]any{"kind": "nats-request", "subject": "graph.mutation.>", "interface": map[string]any{"type": "semstreams.graph.mutation", "version": "v1"}}},
+				{"name": "graph_mutations", "required": true, "config": map[string]any{"kind": "nats-request", "subject": "graph.mutation.>", "interface": map[string]any{"type": "semengine.graph.mutation", "version": "v1"}}},
 			},
 			"outputs": []map[string]any{
 				{"name": "entity_states", "config": map[string]any{"kind": "kv-write", "bucket": "ENTITY_STATES"}},
@@ -151,8 +153,8 @@ func startCullChain(
 		},
 	})
 
-	// Rule processor with the predator-cull rule; the Manager is auto-wired
-	// from deps.LifecycleManager (factory.go). lifecycle_transition publishes
+	// Rule processor with the predator-cull rule; the Manager came in at
+	// registration. lifecycle_transition publishes
 	// nothing, so only the zone-events input port is needed.
 	startLifecycleComponent(t, ctx, registry, deps, "rule-processor-t", "rule-processor", map[string]any{
 		"pack_id":                  "semboids-test",

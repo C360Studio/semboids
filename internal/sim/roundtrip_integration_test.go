@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/c360studio/semboids/internal/natstest"
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/payloadregistry"
-	rule "github.com/c360studio/semstreams/processor/rule"
-	"github.com/c360studio/semstreams/types"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/payloadregistry"
+	rule "github.com/c360studio/semengine/processor/rule"
+	"github.com/c360studio/semengine/types"
 	natspkg "github.com/nats-io/nats.go"
 
 	"github.com/c360studio/semboids/internal/payloads"
@@ -82,7 +82,7 @@ func startRoundTrip(t *testing.T, ctx context.Context, ruleEnabled bool) <-chan 
 	deps := component.Dependencies{
 		NATSClient:      nc,
 		Logger:          slog.Default(),
-		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},
+		Platform:        types.PlatformMeta{Org: "c360", Platform: "semboids"},
 		PayloadRegistry: payloadReg,
 	}
 

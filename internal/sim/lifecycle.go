@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/c360studio/semstreams/graph"
-	"github.com/c360studio/semstreams/metric"
-	"github.com/c360studio/semstreams/pkg/lifecycle"
-	"github.com/c360studio/semstreams/pkg/projection"
+	"github.com/c360studio/semengine/graph"
+	"github.com/c360studio/semengine/metric"
+	"github.com/c360studio/semengine/pkg/lifecycle"
+	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -348,17 +348,17 @@ func newLifecycleMetrics(reg *metric.MetricsRegistry) *lifecycleMetrics {
 	}
 	ns, sub, svc := "boids", "lifecycle", "boids"
 	spawns := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "spawns_total", Help: "Boids spawned (Manager.Create) total."})
-	_ = reg.RegisterCounter(svc, "lifecycle_spawns_total", spawns)
+	spawns = registered(reg, svc, "lifecycle_spawns_total", spawns)
 	culls := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "culls_total", Help: "Boids culled and reclaimed total."})
-	_ = reg.RegisterCounter(svc, "lifecycle_culls_total", culls)
+	culls = registered(reg, svc, "lifecycle_culls_total", culls)
 	active := prometheus.NewGauge(prometheus.GaugeOpts{Namespace: ns, Subsystem: sub, Name: "active", Help: "Live boid population (spawned − culled)."})
-	_ = reg.RegisterGauge(svc, "lifecycle_active", active)
+	active = registered(reg, svc, "lifecycle_active", active)
 	dur := prometheus.NewHistogram(prometheus.HistogramOpts{Namespace: ns, Subsystem: sub, Name: "spawn_create_duration_seconds", Help: "Manager.Create round-trip per spawned boid.", Buckets: prometheus.ExponentialBuckets(0.001, 2, 14)})
-	_ = reg.RegisterHistogram(svc, "lifecycle_spawn_create_duration_seconds", dur)
+	dur = registered(reg, svc, "lifecycle_spawn_create_duration_seconds", dur)
 	reclaimFailed := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "reclaim_failures_total", Help: "Culled-boid reclaims that gave up (retry exhaustion or ambiguous outcome); the entity lingers in ENTITY_STATES."})
-	_ = reg.RegisterCounter(svc, "lifecycle_reclaim_failures_total", reclaimFailed)
+	reclaimFailed = registered(reg, svc, "lifecycle_reclaim_failures_total", reclaimFailed)
 	refused := prometheus.NewCounter(prometheus.CounterOpts{Namespace: ns, Subsystem: sub, Name: "spawns_refused_total", Help: "Boids a spawn wave asked for that the max_boids ceiling refused."})
-	_ = reg.RegisterCounter(svc, "lifecycle_spawns_refused_total", refused)
+	refused = registered(reg, svc, "lifecycle_spawns_refused_total", refused)
 	return &lifecycleMetrics{spawns: spawns, culls: culls, active: active, spawnDur: dur, reclaimFailed: reclaimFailed, refused: refused}
 }
 
@@ -391,4 +391,16 @@ func (m *lifecycleMetrics) observeReclaimFailure() {
 		return
 	}
 	m.reclaimFailed.Inc()
+}
+
+// registered returns the collector reg gathers under svc.name: the one already
+// there when another component registered the key first, else c. A refusal (a
+// type or descriptor clash, which is a programming error) leaves c working but
+// ungathered, as the ignored registration error did before the SemEngine port.
+func registered[C prometheus.Collector](reg *metric.MetricsRegistry, svc, name string, c C) C {
+	got, err := metric.RegisterOrGet(reg, svc, name, c)
+	if err != nil {
+		return c
+	}
+	return got
 }

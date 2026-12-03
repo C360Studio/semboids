@@ -1,6 +1,6 @@
 package boidgraph
 
-import "github.com/c360studio/semstreams/vocabulary"
+import "github.com/c360studio/semengine/vocabulary"
 
 // SemStreams' v1 first-party authoring policy (ADR-036) requires any predicate
 // that appears on a *declaration surface* — a lifecycle workflow's

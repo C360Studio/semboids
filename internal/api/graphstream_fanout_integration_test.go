@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/c360studio/semboids/internal/natstest"
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/service"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/natsclient"
+	"github.com/c360studio/semengine/service"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -77,14 +77,18 @@ func newStreamFixture(t *testing.T, ctx context.Context) *streamFixture {
 	return &streamFixture{nc: nc, svc: s, srv: srv, es: es}
 }
 
+// stamp is the statement timestamp the fixtures write. SemEngine refuses a
+// stored statement with no source or timestamp (ADR-110 Decision 5).
+var stamp = time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+
 // boidEntityJSON builds a contract-valid boid state. The view decodes with the
-// validating decoder, so id, triple subjects, and 3-part predicates are all
-// required.
+// validating decoder, so id, triple subjects, 3-part predicates, and each
+// statement's source and timestamp are all required.
 func boidEntityJSON(key string, x float64) []byte {
 	data, _ := json.Marshal(map[string]any{"id": key, "triples": []map[string]any{
-		{"subject": key, "predicate": "flock.position.x", "object": x},
-		{"subject": key, "predicate": "flock.position.y", "object": 50.0},
-		{"subject": key, "predicate": "flock.neighbor.count", "object": 0.0},
+		{"subject": key, "predicate": "flock.position.x", "object": x, "source": "semboids.sim", "timestamp": stamp},
+		{"subject": key, "predicate": "flock.position.y", "object": 50.0, "source": "semboids.sim", "timestamp": stamp},
+		{"subject": key, "predicate": "flock.neighbor.count", "object": 0.0, "source": "semboids.sim", "timestamp": stamp},
 	}})
 	return data
 }

@@ -4,9 +4,9 @@
 package payloads
 
 import (
-	"github.com/c360studio/semstreams/message"
-	"github.com/c360studio/semstreams/payloadregistry"
-	"github.com/c360studio/semstreams/pkg/lifecycle"
+	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/payloadregistry"
+	"github.com/c360studio/semengine/pkg/lifecycle"
 
 	"github.com/c360studio/semboids/internal/boidgraph"
 	"github.com/c360studio/semboids/internal/zone"

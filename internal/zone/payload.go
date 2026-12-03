@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/c360studio/semstreams/message"
-	"github.com/c360studio/semstreams/payloadregistry"
-	"github.com/c360studio/semstreams/vocabulary"
+	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/payloadregistry"
+	"github.com/c360studio/semengine/vocabulary"
 )
 
 // Entity is the Graphable payload that lands a zone in the graph. It wraps

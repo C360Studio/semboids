@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/c360studio/semboids/internal/natstest"
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/metric"
-	"github.com/c360studio/semstreams/payloadregistry"
-	graphingest "github.com/c360studio/semstreams/processor/graph-ingest"
-	"github.com/c360studio/semstreams/types"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/metric"
+	"github.com/c360studio/semengine/payloadregistry"
+	graphingest "github.com/c360studio/semengine/processor/graph-ingest"
+	"github.com/c360studio/semengine/types"
 
 	"github.com/c360studio/semboids/internal/payloads"
 	simpkg "github.com/c360studio/semboids/internal/sim"
@@ -94,7 +94,7 @@ func TestE2ELatencyProbeTracksBacklog(t *testing.T) {
 		NATSClient:      nc,
 		MetricsRegistry: metricsReg,
 		Logger:          slog.Default(),
-		Platform:        component.PlatformMeta{Org: "c360", Platform: "semboids"},
+		Platform:        types.PlatformMeta{Org: "c360", Platform: "semboids"},
 		PayloadRegistry: payloadReg,
 	}
 
@@ -102,7 +102,7 @@ func TestE2ELatencyProbeTracksBacklog(t *testing.T) {
 		"ports": map[string]any{
 			"inputs": []map[string]any{
 				{"name": "entity_stream", "config": map[string]any{"kind": "jetstream", "stream_name": "ENTITY", "subjects": []any{"entity.>"}}},
-				{"name": "graph_mutations", "required": true, "config": map[string]any{"kind": "nats-request", "subject": "graph.mutation.>", "interface": map[string]any{"type": "semstreams.graph.mutation", "version": "v1"}}},
+				{"name": "graph_mutations", "required": true, "config": map[string]any{"kind": "nats-request", "subject": "graph.mutation.>", "interface": map[string]any{"type": "semengine.graph.mutation", "version": "v1"}}},
 			},
 			"outputs": []map[string]any{
 				{"name": "entity_states", "config": map[string]any{"kind": "kv-write", "bucket": "ENTITY_STATES"}},

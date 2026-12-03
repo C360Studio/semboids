@@ -1,8 +1,8 @@
 package boidgraph
 
 import (
-	"github.com/c360studio/semstreams/pkg/projection"
-	entitytypes "github.com/c360studio/semstreams/pkg/types"
+	"github.com/c360studio/semengine/pkg/projection"
+	entitytypes "github.com/c360studio/semengine/pkg/types"
 )
 
 // EntityDomains declares the application-owned domain for the identity audit.

@@ -4,20 +4,22 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"sort"
 	"testing"
 
 	"github.com/c360studio/semboids/internal/api"
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/service"
-	"github.com/c360studio/semstreams/types"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/natsclient"
+	"github.com/c360studio/semengine/service"
+	"github.com/c360studio/semengine/types"
 )
 
 // spec: migration-qualification / Rules and browser delivery remain live
 func TestFactoryBindsControlsAfterServiceConstruction(t *testing.T) {
 	controls := &api.Controls{}
 	registry := component.NewRegistry()
-	if err := RegisterWithControls(registry, controls); err != nil {
+	if err := RegisterWithControls(registry, controls, nil); err != nil {
 		t.Fatal(err)
 	}
 	svc, err := api.NewWithControls(nil, &service.Dependencies{}, controls)
@@ -39,11 +41,9 @@ func TestFactoryBindsControlsAfterServiceConstruction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	factory, ok := registry.GetFactory("sim")
-	if !ok {
-		t.Fatal("sim factory missing")
-	}
-	_, err = factory(json.RawMessage(`{"graph_hz":0}`), component.Dependencies{NATSClient: nc, Platform: types.PlatformMeta{Org: "c360", Platform: "test"}})
+	_, err = registry.CreateComponent("sim", types.ComponentConfig{
+		Type: types.ComponentTypeInput, Name: "sim", Enabled: true, Config: json.RawMessage(`{"graph_hz":0}`),
+	}, component.Dependencies{NATSClient: nc, Platform: types.PlatformMeta{Org: "c360", Platform: "test"}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,5 +52,22 @@ func TestFactoryBindsControlsAfterServiceConstruction(t *testing.T) {
 		if registration.Ports == nil {
 			t.Errorf("%s lost its static ports", name)
 		}
+	}
+}
+
+// spec: migration-qualification / The host owns substrate work it starts on SemEngine
+func TestRegisterWithControlsRegistersTheFlowWithoutTheRuleProcessor(t *testing.T) {
+	registry := component.NewRegistry()
+	if err := RegisterWithControls(registry, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for name := range registry.ListFactories() {
+		got = append(got, name)
+	}
+	sort.Strings(got)
+	want := []string{"graph-clustering", "graph-index", "graph-ingest", "sim", "websocket"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("registered factories = %v, want %v", got, want)
 	}
 }

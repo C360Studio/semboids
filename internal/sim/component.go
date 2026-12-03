@@ -14,10 +14,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/message"
-	"github.com/c360studio/semstreams/natsclient"
-	"github.com/c360studio/semstreams/pkg/projection"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/message"
+	"github.com/c360studio/semengine/natsclient"
+	"github.com/c360studio/semengine/pkg/projection"
 	"github.com/nats-io/nats.go"
 
 	"github.com/c360studio/semboids/internal/boidgraph"
@@ -166,8 +166,17 @@ type Component struct {
 	physics *physicsMetrics
 }
 
-// NewComponent creates the sim component from raw JSON config.
+// NewComponent creates the sim component from raw JSON config, with no lifecycle
+// manager (spawn and cull off); NewFactory supplies one.
 func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (component.Discoverable, error) {
+	c, err := newComponent(rawConfig, deps)
+	if err != nil {
+		return nil, err // a nil *Component in the interface would read as a component
+	}
+	return c, nil
+}
+
+func newComponent(rawConfig json.RawMessage, deps component.Dependencies) (*Component, error) {
 	config := DefaultConfig()
 	if len(rawConfig) > 0 {
 		if err := json.Unmarshal(rawConfig, &config); err != nil {
@@ -278,12 +287,6 @@ func NewComponent(rawConfig json.RawMessage, deps component.Dependencies) (compo
 		c.probe = boidgraph.NewLatencyProbe(
 			deps.NATSClient, deps.MetricsRegistry, config.GraphProbeSampleN, logger)
 	}
-	// The lifecycle Manager fans in via Dependencies; nil in unit tests and
-	// when no host wired it. Only spawn-create/cull run when both it and NATS
-	// are present.
-	if deps.LifecycleManager != nil {
-		c.spawner = deps.LifecycleManager
-	}
 	return c, nil
 }
 
@@ -385,16 +388,6 @@ func (c *Component) maybeSnapshot(now time.Time) {
 // draining through TTLs.
 func (c *Component) ClearModifierKind(kind string) error {
 	return c.steering.clearKind(kind)
-}
-
-// Meta returns component metadata.
-func (c *Component) Meta() component.Metadata {
-	return component.Metadata{
-		Name:        "sim",
-		Type:        "input",
-		Description: "Reynolds boids physics loop publishing one frame per tick",
-		Version:     "1.0.0",
-	}
 }
 
 // InputPorts describes the steering subscription.

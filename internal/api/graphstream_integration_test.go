@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/c360studio/semboids/internal/natstest"
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/pkg/graphview"
-	"github.com/c360studio/semstreams/service"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/pkg/graphview"
+	"github.com/c360studio/semengine/service"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -36,12 +36,13 @@ func TestGraphStreamOverKV(t *testing.T) {
 	// The payload must satisfy the graph entity-state contract: the view decodes
 	// with the validating graph.UnmarshalEntityState (ADR-081 forbids the
 	// trusted decode outside graph-ingest), so id and triple subjects are
-	// required, as is 3-part predicate arity.
+	// required, as are 3-part predicate arity and each statement's source and
+	// timestamp.
 	entity := func(x float64) []byte {
 		data, _ := json.Marshal(map[string]any{"id": boidKey, "triples": []map[string]any{
-			{"subject": boidKey, "predicate": "flock.position.x", "object": x},
-			{"subject": boidKey, "predicate": "flock.position.y", "object": 50.0},
-			{"subject": boidKey, "predicate": "flock.neighbor.count", "object": 0.0},
+			{"subject": boidKey, "predicate": "flock.position.x", "object": x, "source": "semboids.sim", "timestamp": stamp},
+			{"subject": boidKey, "predicate": "flock.position.y", "object": 50.0, "source": "semboids.sim", "timestamp": stamp},
+			{"subject": boidKey, "predicate": "flock.neighbor.count", "object": 0.0, "source": "semboids.sim", "timestamp": stamp},
 		}})
 		return data
 	}

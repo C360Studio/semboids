@@ -2,9 +2,8 @@ package boidgraph_test
 
 import (
 	"context"
-	"fmt"
-	"github.com/c360studio/semstreams/component"
-	"github.com/c360studio/semstreams/types"
+	"github.com/c360studio/semengine/component"
+	"github.com/c360studio/semengine/types"
 	"testing"
 	"time"
 )
@@ -16,10 +15,8 @@ func testStopContext(t *testing.T) context.Context {
 	return ctx
 }
 
-func createTestComponent(reg *component.Registry, _ string, cfg types.ComponentConfig, deps component.Dependencies) (component.Discoverable, error) {
-	factory, ok := reg.GetFactory(cfg.Name)
-	if !ok {
-		return nil, fmt.Errorf("factory %q unavailable", cfg.Name)
-	}
-	return factory(cfg.Config, deps)
+// createTestComponent builds one component through the registry's admission
+// seam; SemEngine exposes no factory lookup.
+func createTestComponent(reg *component.Registry, instance string, cfg types.ComponentConfig, deps component.Dependencies) (component.Discoverable, error) {
+	return reg.CreateComponent(instance, cfg, deps, nil)
 }

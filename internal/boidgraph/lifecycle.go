@@ -3,7 +3,7 @@ package boidgraph
 import (
 	"reflect"
 
-	"github.com/c360studio/semstreams/pkg/lifecycle"
+	"github.com/c360studio/semengine/pkg/lifecycle"
 )
 
 // Boid lifecycle workflow (add-lifecycle-population): each boid is a per-boid

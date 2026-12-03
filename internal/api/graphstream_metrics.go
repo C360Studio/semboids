@@ -1,8 +1,8 @@
 package api
 
 import (
-	"github.com/c360studio/semstreams/metric"
-	"github.com/c360studio/semstreams/pkg/graphview"
+	"github.com/c360studio/semengine/metric"
+	"github.com/c360studio/semengine/pkg/graphview"
 	"github.com/prometheus/client_golang/prometheus"
 )
 
@@ -41,16 +41,14 @@ func newViewMetrics(reg *metric.MetricsRegistry) *viewMetrics {
 			Namespace: viewMetricNamespace, Subsystem: viewMetricSubsystem,
 			Name: name, Help: help,
 		}, labels)
-		_ = reg.RegisterGaugeVec(viewMetricService, name, g)
-		return g
+		return registered(reg, viewMetricService, name, g)
 	}
 	counter := func(name, help string) *prometheus.CounterVec {
 		c := prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: viewMetricNamespace, Subsystem: viewMetricSubsystem,
 			Name: name, Help: help,
 		}, labels)
-		_ = reg.RegisterCounterVec(viewMetricService, name, c)
-		return c
+		return registered(reg, viewMetricService, name, c)
 	}
 
 	return &viewMetrics{
@@ -115,4 +113,16 @@ func (m *viewMetrics) hooks(bucket string) graphview.Hooks {
 			maxPending.Set(float64(largestPending))
 		},
 	}
+}
+
+// registered returns the collector reg gathers under svc.name: the one already
+// there when another component registered the key first, else c. A refusal (a
+// type or descriptor clash, which is a programming error) leaves c working but
+// ungathered, as the ignored registration error did before the SemEngine port.
+func registered[C prometheus.Collector](reg *metric.MetricsRegistry, svc, name string, c C) C {
+	got, err := metric.RegisterOrGet(reg, svc, name, c)
+	if err != nil {
+		return c
+	}
+	return got
 }

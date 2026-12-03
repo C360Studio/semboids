@@ -2,11 +2,12 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
 
-	"github.com/c360studio/semstreams/pkg/graphview"
+	"github.com/c360studio/semengine/pkg/graphview"
 )
 
 const (
@@ -23,7 +24,7 @@ const (
 	viewTickInterval = 250 * time.Millisecond
 
 	// viewRetryInterval is how often a supervisor re-attempts its view while
-	// the bucket does not exist.
+	// the bucket does not exist or its watch does not open.
 	viewRetryInterval = 5 * time.Second
 )
 
@@ -85,88 +86,79 @@ type openFunc func(ctx context.Context, bucket string) (graphview.WatcherSource,
 
 // startGraphViews launches a supervisor per bucket and returns immediately.
 //
-// The Start context owns the lifetime. Controlled shutdown cancels through
-// stop; cancellation of Start also aborts pending opens and attached watchers.
+// The Start context owns the lifetime. Each supervisor runs its view's blocking
+// Run on its own goroutine, so joining the supervisors joins every view; stop
+// cancels and bounds the caller's wait for that join.
 func startGraphViews(parent context.Context, open openFunc, log logger, metrics *viewMetrics) *graphViews {
+	return startGraphViewsEvery(parent, open, log, metrics, viewRetryInterval)
+}
+
+// startGraphViewsEvery is startGraphViews with the retry interval as a
+// parameter, so tests need not wait out the production interval.
+func startGraphViewsEvery(parent context.Context, open openFunc, log logger, metrics *viewMetrics, retry time.Duration) *graphViews {
 	ctx, cancel := context.WithCancel(parent)
 	g := &graphViews{cancel: cancel, stopped: make(chan struct{})}
 
 	g.wg.Add(2)
-	go supervise(ctx, &g.wg, entityStatesBucket, log, func() bool {
-		view := attach(ctx, open, entityStatesBucket, decodeBoidEntity, log, metrics)
-		if view == nil {
-			return false
-		}
-		g.mu.Lock()
-		g.entities = view
-		g.mu.Unlock()
-		return true
-	})
-	go supervise(ctx, &g.wg, communityIndexBucket, log, func() bool {
-		view := attach(ctx, open, communityIndexBucket, decodeCommunity, log, metrics)
-		if view == nil {
-			return false
-		}
-		g.mu.Lock()
-		g.communities = view
-		g.mu.Unlock()
-		return true
-	})
-	// The lifetime owns cleanup, including native Stop calls that do not take a
-	// context. Stop only bounds the caller's join; it cannot bound native cleanup.
 	go func() {
-		<-ctx.Done()
+		defer g.wg.Done()
+		supervise(ctx, open, entityStatesBucket, decodeBoidEntity, log, metrics, retry, func(v *graphview.View[graphEntity]) {
+			g.mu.Lock()
+			g.entities = v
+			g.mu.Unlock()
+		})
+	}()
+	go func() {
+		defer g.wg.Done()
+		supervise(ctx, open, communityIndexBucket, decodeCommunity, log, metrics, retry, func(v *graphview.View[[]string]) {
+			g.mu.Lock()
+			g.communities = v
+			g.mu.Unlock()
+		})
+	}()
+	go func() {
 		g.wg.Wait()
-		if view := g.entityView(); view != nil {
-			view.Stop()
-		}
-		if view := g.communityView(); view != nil {
-			view.Stop()
-		}
 		close(g.stopped)
 	}()
 	return g
 }
 
-// supervise retries try until it succeeds or the context ends. Absence is never
-// escalated to an error: a bucket that does not exist yet is a normal state
-// here, not a fault.
-func supervise(ctx context.Context, wg *sync.WaitGroup, bucket string, log logger, try func() bool) {
-	defer wg.Done()
+// supervise owns one bucket's view until ctx ends. A bucket that is absent, or
+// whose watch fails to open, is a normal state and is retried. A view that was live and then lost its watch stays
+// published, failed, and is not replaced: readers see the loss rather than a
+// silent reconnect, as before the SemEngine port. Retries wait retry.
+func supervise[T any](ctx context.Context, open openFunc, bucket string, decode graphview.DecodeFunc[T],
+	log logger, metrics *viewMetrics, retry time.Duration, publish func(*graphview.View[T])) {
 	for {
-		if try() {
+		src, err := open(ctx, bucket)
+		if err != nil {
+			log.Debug("graph view bucket not available yet; will retry", "bucket", bucket, "error", err.Error())
+		} else if view, err := graphview.New[T](src, decode,
+			graphview.WithTickInterval(viewTickInterval),
+			graphview.WithHooks(metrics.hooks(bucket))); err != nil {
+			log.Debug("graph view construction failed; will retry", "bucket", bucket, "error", err.Error())
+		} else {
+			// Reads answer ErrNotReady until the view catches up, so it can be
+			// published before Run.
+			publish(view)
 			log.Info("graph view attached", "bucket", bucket)
-			return
+			err := view.Run(ctx)
+			if ctx.Err() != nil {
+				return
+			}
+			if errors.Is(err, graphview.ErrWatcherLost) {
+				log.Info("graph view lost its watch; not replaced", "bucket", bucket, "error", err.Error())
+				return
+			}
+			publish(nil)
+			log.Debug("graph view watch did not open; will retry", "bucket", bucket, "error", fmt.Sprint(err))
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(viewRetryInterval):
+		case <-time.After(retry):
 		}
 	}
-}
-
-// attach makes one construction attempt, returning nil when the bucket is not
-// there yet.
-func attach[T any](ctx context.Context, open openFunc, bucket string, decode graphview.DecodeFunc[T], log logger, metrics *viewMetrics) *graphview.View[T] {
-	src, err := open(ctx, bucket)
-	if err != nil {
-		log.Debug("graph view bucket not available yet; will retry", "bucket", bucket, "error", err.Error())
-		return nil
-	}
-	view, err := graphview.New[T](src, decode,
-		graphview.WithTickInterval(viewTickInterval),
-		graphview.WithHooks(metrics.hooks(bucket)))
-	if err != nil {
-		log.Debug("graph view construction failed; will retry", "bucket", bucket, "error", err.Error())
-		return nil
-	}
-	if err := view.Start(ctx); err != nil {
-		log.Debug("graph view start failed; will retry", "bucket", bucket, "error", err.Error())
-		view.Stop()
-		return nil
-	}
-	return view
 }
 
 // stop tears the views down. Safe to call more than once.
