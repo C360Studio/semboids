@@ -133,22 +133,21 @@ blocker. Baseline failures SHALL remain identifiable and no failed assertion SHA
 
 ### Requirement: SemEngine migration requires separate consumer admission
 
-No commit SHALL import both SemStreams and SemEngine. The frozen-pin baseline and the port branch's commits before
-the atomic swap SHALL use SemStreams only; the swap commit and every later port-branch commit SHALL use SemEngine
-only. A SemEngine contract SHALL admit the graph, relationship, rule, lifecycle, clustering, transport and host
-capabilities with owners, provenance, closure, side effects and proving workload before `main` is cut over.
-Simulation semantics SHALL remain in SemBoids.
+No commit SHALL import both SemStreams and SemEngine. `main` through `f0d9ce7`, the frozen comparison baseline,
+SHALL use SemStreams only; the atomic swap commit on `main` and every later commit SHALL use SemEngine only. A
+SemEngine contract SHALL admit the graph, relationship, rule, lifecycle, clustering, transport and host capabilities with owners, provenance, closure, side effects and proving workload before the
+migration closes. Simulation semantics SHALL remain in SemBoids.
 
 #### Scenario: SemSource's SemEngine workload qualifies
 
 - **GIVEN** SemSource passes its own SemEngine contract
 - **WHEN** SemBoids migration readiness is assessed
 - **THEN** its additional rule/lifecycle/clustering/browser contracts still require separate qualification
-- **AND** `main` remains on its frozen SemStreams reference until that work completes
+- **AND** its comparisons stay against the frozen SemStreams reference `f0d9ce7` until that work completes
 
-#### Scenario: Each port-branch commit builds against one substrate
+#### Scenario: Each commit on main builds against one substrate
 
-- **GIVEN** any commit on the SemEngine port branch, the SemStreams-only base cut from `main` included
+- **GIVEN** any commit on `main`, the SemStreams baseline `f0d9ce7` and the atomic swap commit included
 - **WHEN** its package dependencies are listed with every build tag the repository uses
 - **THEN** they name SemStreams packages or SemEngine packages, never both
 - **AND** from the atomic swap commit on, no `github.com/c360studio/semstreams` package appears

@@ -97,3 +97,6 @@ until milestone 4. Rollback is not merging.
   `merge-check.yml` (pull_request branches), cuts `semengine-port` from that commit, and extends
   `main-required-checks` to it while keeping `main`. Then #47 retargets there, and the coordinator closes each issue
   by hand after its port-branch merge, starting with #24. No questions remain open.
+  **Superseded 2026-12-03** by the owner ("Yes, run it off main (recommended)", #16 comment 7377127993):
+  milestone 2 lands directly on `main`; `f0d9ce7` (PR #48's merge) is the SemStreams baseline; milestone 4's cutover
+  of `main` becomes a no-op.
