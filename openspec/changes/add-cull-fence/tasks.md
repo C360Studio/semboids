@@ -1,7 +1,6 @@
 ## 1. Approval
 
-- [ ] 1.1 Hold: OPEN-Q proposal awaits owner approval. A judge (hold-my-beer) or the owner approves `proposal.md`
-  and `design.md` at the digest `task spec:queue` prints, ruling D1–D4. Q2 was ruled (c) on PR #43
+- [x] 1.1 Judge accepted D1–D4 in `proposal.md` and `design.md` at `sha256:cf11568636e4`. Q2 was ruled (c) on PR #43
   (2026-12-03T00:36:04Z). Q1 was ruled on PR #43
   (2026-12-03T00:24:24Z); the approval at `sha256:5e04ce107b7f` was declined (2026-12-03T00:27:39Z) and D2/D4 revised.
 
