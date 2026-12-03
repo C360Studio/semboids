@@ -706,7 +706,13 @@ func (h *heldReclaimer) Delete(ctx context.Context, req projection.DeleteMutatio
 	h.mu.Unlock()
 	if held {
 		close(h.entered)
-		<-h.release
+		// Stop cancels ctx, so a schedule that fails during the held window
+		// still lets this worker, and the sim, stop within the deadline.
+		select {
+		case <-h.release:
+		case <-ctx.Done():
+			return projection.MutationReceipt{}, ctx.Err()
+		}
 	}
 	receipt, err := h.inner.Delete(ctx, req)
 	if err == nil {
@@ -929,7 +935,11 @@ func restartSpawnSchedule(spawnBeforeDelete bool) func(t *testing.T, _ int) stri
 		if err := sim.Start(ctx); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = sim.Stop(testStopContext(t)) })
+		t.Cleanup(func() {
+			if err := sim.Stop(testStopContext(t)); err != nil {
+				t.Errorf("sim did not stop within its deadline: %v", err)
+			}
+		})
 
 		if spawnBeforeDelete {
 			if sim.SpawnBoids(1) != 1 {

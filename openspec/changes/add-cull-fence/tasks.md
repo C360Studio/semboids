@@ -190,3 +190,16 @@
     failed delete completing, closed key ignored, parked Create run. In the qualifier, reopen at marker release fails
     the spawn-before ordering (successor writes key 2 during the held delete), and a process-long seen fails it at the
     successor's own delete.
+
+## 8. Review round 3 (PR #52, codex gpt-6.2-astra high, REQUEST CHANGES at 44072a1; judge ruled option A)
+
+- [x] 8.1 Finding 1: the cull watcher acts only on this sim's full canonical key (`localBoidID` compares
+  `boidgraph.BoidEntityID(org, platform, id)`) for puts, deletes and purges. `TestForeignKeyCannotDriveTheLocalLifetime`
+  covers another platform's cull and, after the local delete worker succeeds, another platform's delete then a
+  duplicate local cull: the successor stays parked with one marker until the local delete. Mutants (delete by suffix,
+  cull by suffix) report `detection`.
+- [x] 8.2 Finding 2: a successor's Create fails on any phased, already-managed key after one call. The phaseless
+  snapshot retry and seed reattachment rows still pass. Mutant (successor accepts an active phase): `detection`.
+- [x] 8.3 Non-blocking: the held-delete helper also returns on cancellation, and the restart schedules fail if the
+  sim does not stop within its deadline. With a failure injected during the held window, the sim stops in under 1 s;
+  the old helper hit the 5 s stop deadline.

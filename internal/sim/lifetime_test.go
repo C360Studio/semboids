@@ -349,9 +349,9 @@ func (s *scriptedSpawner) Create(context.Context, lifecycle.Participant) error {
 }
 
 // Correct: an "already exists" answer is decided by the entity's phase. A
-// successor finding its predecessor's culled phase fails (the earlier boid
-// still owns the key); an active phase is its own committed Create. A seed or
-// ordinary spawn finding any phase is reattached. No phase means the boid's
+// successor finding any phase fails after one call: a phase establishes
+// neither who wrote it nor which lifetime owns the key. A seed or ordinary
+// spawn finding any phase is reattached. No phase means the boid's
 // first snapshot created the entity between Create's read and its create:
 // Create is retried and attaches. Seeds are never parked. Wrong: a successor
 // reported created onto its predecessor, or a boid left without a phase
@@ -368,7 +368,7 @@ func TestSuccessorCreateFailsOnAlreadyManaged(t *testing.T) {
 		wantCalls int
 	}{
 		{"successor on its predecessor's culled phase", true, boidgraph.PhaseCulled, true, 1},
-		{"successor on its own active phase", true, boidgraph.PhaseActive, false, 1},
+		{"successor on an active phase", true, boidgraph.PhaseActive, true, 1},
 		{"seed reattaches to a retained phase", false, boidgraph.PhaseCulled, false, 1},
 		{"successor racing its first snapshot", true, "", false, 2},
 		{"spawn racing its first snapshot", false, "", false, 2},
@@ -397,5 +397,46 @@ func TestSuccessorCreateFailsOnAlreadyManaged(t *testing.T) {
 	s.drainPool.wait()
 	if got := fmt.Sprint(spawner.createdIDs()); got != "[c360.semboids.sim.flock.boid.1]" {
 		t.Fatalf("seed creates = %s, want boid 1 created despite its open lifetime", got)
+	}
+}
+
+// Correct (round 3 ruling, finding 1): ENTITY_STATES is shared, so only this
+// sim's full canonical key drives local state. Another platform's culled boid
+// 2 starts no local reclaim; after the local delete worker succeeds, another
+// platform's delete of its boid 2 followed by a duplicate local culled update
+// leaves the local key closed, the successor parked and one marker
+// published, until the local key's own delete arrives. Wrong: matching keys
+// by the numeric suffix (the foreign delete ends the local lifetime and the
+// duplicate starts a second reclaim).
+//
+// spec: boid-lifecycle / A reused boid ID is reclaimed once per lifetime
+func TestForeignKeyCannotDriveTheLocalLifetime(t *testing.T) {
+	foreign := boidgraph.BoidEntityID("c360", "other", 2)
+	r := newWatchRig(t, &gatedDeleter{})
+	r.send(replayed, fakeEntry{key: foreign, value: culledValue, op: jetstream.KeyValuePut})
+	if r.count("close 2") != 0 || r.count("fence 2") != 0 {
+		t.Fatalf("another platform's cull touched local boid 2: closes %d fences %d", r.count("close 2"), r.count("fence 2"))
+	}
+
+	r.send(culled(2))
+	r.c.population.stageCreate([]uint32{2})
+	r.c.createPending(context.Background())
+	r.release()
+	r.c.drainPool.wait()
+	if r.deleter.count() != 1 {
+		t.Fatalf("local deletes = %d, want 1", r.deleter.count())
+	}
+	r.send(fakeEntry{key: foreign, op: jetstream.KeyValueDelete}, culled(2))
+	r.c.createPending(context.Background())
+	r.c.drainPool.wait()
+	if opens, markers, creates := r.count("open 2"), r.count("publish entity.boid.fence"), r.spawner.createdIDs(); opens != 0 || markers != 1 || len(creates) != 0 {
+		t.Fatalf("before the local delete notification: opens %d markers %d creates %v; want 0, 1 and none", opens, markers, creates)
+	}
+
+	r.send(deleted(2))
+	r.c.createPending(context.Background())
+	r.c.drainPool.wait()
+	if opens, markers, creates := r.count("open 2"), r.count("publish entity.boid.fence"), fmt.Sprint(r.spawner.createdIDs()); opens != 1 || markers != 1 || creates != "[c360.semboids.sim.flock.boid.2]" {
+		t.Fatalf("after the local delete notification: opens %d markers %d creates %s; want 1, 1 and boid 2", opens, markers, creates)
 	}
 }

@@ -101,12 +101,16 @@ func culledBoidID(key string, value []byte) (uint32, bool) {
 	return boidIDFromKey(key)
 }
 
-// boidKeyID returns the boid ID of a boid entity key.
-func boidKeyID(key string) (uint32, bool) {
-	if !strings.Contains(key, ".flock.boid.") {
+// localBoidID returns the boid ID of key only when key is this sim's full
+// canonical boid entity ID, org and platform included: ENTITY_STATES is
+// shared, and another sim's boid with the same numeric ID must never touch
+// local physics or a local key lifetime (design D5).
+func (c *Component) localBoidID(key string) (uint32, bool) {
+	id, ok := boidIDFromKey(key)
+	if !ok || key != boidgraph.BoidEntityID(c.org, c.platform, id) {
 		return 0, false
 	}
-	return boidIDFromKey(key)
+	return id, true
 }
 
 // boidIDFromKey parses the instance segment of a 6-part boid entity ID.
@@ -161,7 +165,7 @@ func (c *Component) runCullWatcher(ctx context.Context) {
 				entry.Operation() == jetstream.KeyValuePurge {
 				// A reclaim delete is not a cull signal; it is half of the
 				// end of the key's open lifetime.
-				if id, ok := boidKeyID(entry.Key()); ok {
+				if id, ok := c.localBoidID(entry.Key()); ok {
 					ended, parked := c.lifetimes.keyDeleted(id, c.keyGate())
 					c.resumeSuccessor(id, ended, parked)
 				}
@@ -170,6 +174,9 @@ func (c *Component) runCullWatcher(ctx context.Context) {
 			id, culled := culledBoidID(entry.Key(), entry.Value())
 			if !culled {
 				continue
+			}
+			if local, ok := c.localBoidID(entry.Key()); !ok || local != id {
+				continue // another org's or platform's boid
 			}
 			gen, opened := c.lifetimes.begin(id, c.keyGate())
 			if !opened {
@@ -338,9 +345,9 @@ func (c *Component) createPending(ctx context.Context) {
 // restart). The boid IS a managed participant — counting it keeps the active
 // gauge honest; a retained culled-phase boid is swept by the cull watcher's
 // initial sync. For a successor (a fresh spawn on a key an earlier boid
-// held) a phase other than active is a failure: the earlier boid still owns
-// the key. An answer with no phase on the entity is a race with the boid's
-// first snapshot and is retried (alreadyManaged).
+// held) an already-managed key is a failure. An answer with no phase on the
+// entity is a race with the boid's first snapshot and is retried
+// (alreadyManaged).
 func (c *Component) createWithRetry(ctx context.Context, entityID string, successor bool) error {
 	backoff := createRetryBase
 	var err error
@@ -375,9 +382,10 @@ func (c *Component) createWithRetry(ctx context.Context, entityID string, succes
 // entity's phase. Create also answers it when the boid's first snapshot
 // created the entity between Create's read and its create, with no phase yet:
 // that is retried, and the next attempt attaches the phase. A phase present
-// means managed, except that a successor is managed only by an active phase:
-// any other is its predecessor's, which still owns the key (design D5).
-// Without a reader (unit tests) the answer is managed unless a successor.
+// means managed: a seed or spawn reattaches, while a successor fails, since
+// a phase establishes neither who wrote it nor which lifetime owns the key
+// (design D5). Without a reader (unit tests) the answer is managed unless a
+// successor.
 func (c *Component) alreadyManaged(ctx context.Context, entityID string, successor bool) (managed, retry bool) {
 	if c.reclaimer == nil {
 		return !successor, false
@@ -388,7 +396,7 @@ func (c *Component) alreadyManaged(ctx context.Context, entityID string, success
 	}
 	for _, tr := range exact.Entity.Triples {
 		if tr.Predicate == boidgraph.BoidPhasePredicate {
-			return !successor || tr.Object == boidgraph.PhaseActive, false
+			return !successor, false
 		}
 	}
 	return false, true
