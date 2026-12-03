@@ -2,11 +2,11 @@ name: Repository CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, semengine-port]
   # Listing types replaces GitHub's default three, so ready_for_review is listed with them: a draft skips every job, so
   # marking it ready starts the first run that checks it. Merge check is its own workflow (merge-check.yml).
   pull_request:
-    branches: [main]
+    branches: [main, semengine-port]
     types: [opened, synchronize, reopened, ready_for_review]
 
 # As in ateam's ci.yml: superseded PR runs are cancelled, except the run that marking a draft ready starts, so its
