@@ -1,6 +1,7 @@
 # Proposal: Zone Steering on SemEngine's Rule Processor
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:6c9d2188be48
 
 ## Decisions you are making by approving
 
