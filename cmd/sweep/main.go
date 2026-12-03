@@ -100,8 +100,21 @@ func parseFlags() config {
 	return c
 }
 
+// validate rejects a target that would make every window meaningless before
+// the sweep touches NATS or the dial: with no positive tick rate there is no
+// 95% bar to measure against.
+func (c config) validate() error {
+	if !(c.tickHz > 0) {
+		return fmt.Errorf("-tick-hz must be > 0, got %v", c.tickHz)
+	}
+	return nil
+}
+
 func run() error {
 	cfg := parseFlags()
+	if err := cfg.validate(); err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -550,8 +563,10 @@ func summarize(cfg config, start, end snapshot, framesDelta int64) windowSummary
 	// boid density) invalidates the window. Both the egress frames and the
 	// sim's own tick counter must keep pace; a missing counter is unknown, and
 	// unknown is never a pass.
-	s.ValidWindow = cfg.tickHz <= 0 ||
-		(s.PhysicsFPS >= 0.95*cfg.tickHz && s.TickCounterPresent && s.SimTickHz >= 0.95*cfg.tickHz)
+	// A nonpositive target has no bar to clear, so it is never valid (run
+	// rejects it up front; this keeps summarize honest on its own).
+	s.ValidWindow = cfg.tickHz > 0 && s.TickCounterPresent &&
+		s.PhysicsFPS >= 0.95*cfg.tickHz && s.SimTickHz >= 0.95*cfg.tickHz
 	s.Classification = classify(s)
 	return s
 }

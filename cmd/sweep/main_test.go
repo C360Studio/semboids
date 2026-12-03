@@ -76,3 +76,27 @@ func TestExitCodeStopsCallerOnInvalidWindow(t *testing.T) {
 		}
 	}
 }
+
+// A nonpositive target has no 95% bar, so no window can be valid under it —
+// not even one with empty scrapes and zero frames (review round 1, finding 1).
+//
+// spec: ingest-telemetry / Campaign sweeps are reproducible
+func TestNonpositiveTargetIsNeverValid(t *testing.T) {
+	for _, hz := range []float64{0, -30} {
+		cfg := config{tickHz: hz, window: 90 * time.Second}
+		if err := cfg.validate(); err == nil {
+			t.Errorf("tick-hz %v: validate accepted it", hz)
+		}
+		empty, emptyEnd := window(-1, -1, 0)
+		if s := summarize(cfg, empty, emptyEnd, 0); s.ValidWindow {
+			t.Errorf("tick-hz %v, absent counters and no frames: valid=true", hz)
+		}
+		start, end := window(100, 2800, 0)
+		if s := summarize(cfg, start, end, 2700); s.ValidWindow {
+			t.Errorf("tick-hz %v, full-speed evidence: valid=true", hz)
+		}
+	}
+	if err := (config{tickHz: 30}).validate(); err != nil {
+		t.Errorf("tick-hz 30: validate = %v, want nil", err)
+	}
+}

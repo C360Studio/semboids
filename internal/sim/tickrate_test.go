@@ -12,7 +12,8 @@ import (
 // Hand-derived oracle values. At 30 Hz the period truncates to 33,333,333 ns,
 // so 30 periods are 10 ns short of 1 s and a 1 s window closes on the 31st
 // interval: 31 / (31 × 33,333,333 ns) = 30.0000003 Hz. At 0.5 Hz the period is
-// 2 s and the window is W = max(1 s, 3 × 2 s) = 6 s.
+// 2 s and the window is W = max(1 s, 3 × 2 s) = 6 s. Gaps and the first rate
+// window anchor at the first delivered tick, never at begin.
 const rateTolerance = 1e-5
 
 // spec: flock-physics / The tick loop measures its achieved rate and dropped ticks
@@ -68,17 +69,18 @@ func TestTickMeterRateAndHealth(t *testing.T) {
 		var closedAt int
 		var rate float64
 		missedTotal := 0
-		for k := 1; k <= 31; k++ {
+		// Anchored at tick 1, the window closes on tick 32 (31 intervals).
+		for k := 1; k <= 32; k++ {
 			missed, closed, r := m.tick(t0.Add(time.Duration(k) * p30))
 			missedTotal += missed
 			if closed {
 				closedAt, rate = k, r
 			}
 		}
-		if closedAt != 31 || math.Abs(rate-30) > rateTolerance || missedTotal != 0 {
-			t.Fatalf("closed at %d rate %v missed %d, want 31 / 30 / 0", closedAt, rate, missedTotal)
+		if closedAt != 32 || math.Abs(rate-30) > rateTolerance || missedTotal != 0 {
+			t.Fatalf("closed at %d rate %v missed %d, want 32 / 30 / 0", closedAt, rate, missedTotal)
 		}
-		if ok, status := m.health(t0.Add(31*p30+10*time.Millisecond), 30); !ok || status != "running" {
+		if ok, status := m.health(t0.Add(32*p30+10*time.Millisecond), 30); !ok || status != "running" {
 			t.Fatalf("health = %v %q, want healthy running", ok, status)
 		}
 	})
@@ -86,11 +88,13 @@ func TestTickMeterRateAndHealth(t *testing.T) {
 	t.Run("half speed 30 Hz degrades", func(t *testing.T) {
 		m := newTickMeter(30)
 		m.begin(t0)
-		// Ticks every 2 periods: 15 of them span 30 periods (10 ns short of
-		// 1 s), so the window closes on the 16th at 32 periods: 16 / 1.0667 s = 15 Hz.
+		// Ticks every 2 periods, anchored at tick 1: 15 intervals span 30
+		// periods (10 ns short of 1 s), so the window closes on tick 17 after
+		// 16 intervals over 32 periods: 16 / 1.0667 s = 15 Hz. Ticks 2..17
+		// each drop one.
 		var rate float64
 		missedTotal := 0
-		for k := 1; k <= 16; k++ {
+		for k := 1; k <= 17; k++ {
 			missed, closed, r := m.tick(t0.Add(time.Duration(2*k) * p30))
 			missedTotal += missed
 			if closed {
@@ -100,16 +104,17 @@ func TestTickMeterRateAndHealth(t *testing.T) {
 		if math.Abs(rate-15) > rateTolerance || missedTotal != 16 {
 			t.Fatalf("rate %v missed %d, want 15 / 16", rate, missedTotal)
 		}
-		if ok, status := m.health(t0.Add(32*p30+10*time.Millisecond), 30); ok || status != "degraded" {
+		if ok, status := m.health(t0.Add(34*p30+10*time.Millisecond), 30); ok || status != "degraded" {
 			t.Fatalf("health = %v %q, want unhealthy degraded", ok, status)
 		}
 	})
 
 	t.Run("punctual 0.5 Hz stays healthy", func(t *testing.T) {
+		// Spec scenario: ticks at 0, 2, 4 and 6 s after a 0.5 s startup.
 		m := newTickMeter(0.5)
-		m.begin(t0)
+		m.begin(t0.Add(-500 * time.Millisecond))
 		var rate float64
-		for _, s := range []int{2, 4, 6} {
+		for _, s := range []int{0, 2, 4, 6} {
 			if _, closed, r := m.tick(t0.Add(time.Duration(s) * time.Second)); closed {
 				rate = r
 			}
@@ -128,8 +133,8 @@ func TestTickMeterRateAndHealth(t *testing.T) {
 
 	t.Run("stalled 0.5 Hz degrades", func(t *testing.T) {
 		m := newTickMeter(0.5)
-		m.begin(t0)
-		for _, s := range []int{2, 4, 6} {
+		m.begin(t0.Add(-500 * time.Millisecond))
+		for _, s := range []int{0, 2, 4, 6} {
 			m.tick(t0.Add(time.Duration(s) * time.Second))
 		}
 		if ok, status := m.health(t0.Add(12100*time.Millisecond), 0.5); ok || status != "degraded" {
@@ -149,18 +154,51 @@ func TestTickMeterRateAndHealth(t *testing.T) {
 	})
 }
 
+// Review round 1, finding 2: startup work before the ticker exists is not a
+// dropped tick. At 30 Hz, a first delivery 100 ms + one period after begin
+// would read as a 4-period gap (3 dropped) if gaps anchored at begin.
+//
+// spec: flock-physics / The tick loop measures its achieved rate and dropped ticks
+func TestTickMeterIgnoresStartupDelay(t *testing.T) {
+	const p30 = 33_333_333 * time.Nanosecond
+	t0 := time.Unix(1000, 0)
+	m := newTickMeter(30)
+	m.begin(t0)
+	first := t0.Add(100*time.Millisecond + p30)
+	missedTotal := 0
+	var rate float64
+	for k := 0; k <= 31; k++ {
+		missed, closed, r := m.tick(first.Add(time.Duration(k) * p30))
+		missedTotal += missed
+		if closed {
+			rate = r
+		}
+	}
+	if missedTotal != 0 {
+		t.Fatalf("delayed start then punctual ticks: missed %d, want 0", missedTotal)
+	}
+	// The first window spans ticks 0..31 from the first delivery: 31 / 31p.
+	if math.Abs(rate-30) > rateTolerance {
+		t.Fatalf("first window rate = %v, want 30 (startup delay excluded)", rate)
+	}
+	// A later gap is still detected: 3 periods after tick 31 drops two.
+	if missed, _, _ := m.tick(first.Add(34 * p30)); missed != 2 {
+		t.Fatalf("later 3-period gap: missed %d, want 2", missed)
+	}
+}
+
 // spec: flock-physics / The tick loop measures its achieved rate and dropped ticks
 func TestComponentHealthAndDataFlowReportMeasuredRate(t *testing.T) {
 	const p30 = 33_333_333 * time.Nanosecond
 	comp, _ := newTestComponent(t, 10, 30)
-	// Two half-speed windows ending just before now: the second window spans
-	// ticks 16..32 (16 intervals of 2 periods, 16 frames) = 15 Hz for both.
-	base := time.Now().Add(-64*p30 - 20*time.Millisecond)
+	// Two half-speed windows ending just before now, anchored at tick 1: the
+	// second spans ticks 17..33 (16 intervals of 2 periods, 16 frames) = 15 Hz.
+	base := time.Now().Add(-66*p30 - 20*time.Millisecond)
 	comp.mu.Lock()
 	comp.started, comp.startTime = true, base
 	comp.mu.Unlock()
 	comp.meter.begin(base)
-	for k := 1; k <= 32; k++ {
+	for k := 1; k <= 33; k++ {
 		comp.meter.tick(base.Add(time.Duration(2*k) * p30))
 		comp.meter.frame()
 	}

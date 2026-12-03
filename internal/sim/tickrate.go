@@ -25,7 +25,8 @@ type tickMeter struct {
 	window time.Duration
 
 	mu        sync.Mutex
-	last      time.Time // last tick (or begin)
+	started   time.Time // loop start: the stall deadline before the first tick
+	last      time.Time // last tick delivered; zero until the first one
 	winStart  time.Time
 	winTicks  int
 	winFrames int
@@ -39,10 +40,12 @@ func newTickMeter(tickHz float64) *tickMeter {
 	return &tickMeter{period: period, window: max(time.Second, 3*period)}
 }
 
-// begin anchors the first window and the stall clock at loop start.
+// begin starts the pre-first-tick stall clock. It deliberately anchors no gap
+// or rate window: startup work before the ticker exists is not a dropped
+// tick, so both anchor at the first delivery.
 func (m *tickMeter) begin(now time.Time) {
 	m.mu.Lock()
-	m.last, m.winStart = now, now
+	m.started = now
 	m.mu.Unlock()
 }
 
@@ -84,7 +87,11 @@ func (m *tickMeter) frame() {
 func (m *tickMeter) health(now time.Time, tickHz float64) (healthy bool, status string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.last.IsZero() && now.Sub(m.last) > m.window {
+	ref := m.last
+	if ref.IsZero() {
+		ref = m.started
+	}
+	if !ref.IsZero() && now.Sub(ref) > m.window {
 		return false, "degraded"
 	}
 	if m.hasRate && m.tickRate < healthyRateFraction*tickHz {

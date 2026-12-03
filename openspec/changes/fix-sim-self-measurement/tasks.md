@@ -24,6 +24,12 @@
 - [x] 5.3 Count refused boids in `boids_lifecycle_spawns_refused_total`; replace the `churnCap` comment (`internal/sim/lifecycle.go:308-310`). Check: unit test.
 - [x] 5.4 `SpawnBoids` returns the admitted count (`internal/api/controls.go:19`, `internal/api/service.go:56`); `handleSpawn` (`service.go:267-287`) answers 200 `{"requested","admitted","refused"}`. Check: handler test with a fake sim admitting 10 of 50 and 0 of 50, literal expected bodies.
 
+## 7. Review round 1 (REQUEST CHANGES at `38d7b3b`, codex gpt-6.2-astra high)
+
+- [x] 7.1 Sweep rejects a nonpositive `-tick-hz` before subscribing or setting the dial, and every valid window requires the tick counter (`cmd/sweep/main.go` `validate`, `summarize`). Check: `TestNonpositiveTargetIsNeverValid` (0 and −30, empty and full-speed evidence); mutation `detection` ×2.
+- [x] 7.2 The tick meter anchors gaps and the first rate window at the first delivered tick; `begin` keeps only the pre-first-tick stall deadline (`internal/sim/tickrate.go`). Check: `TestTickMeterIgnoresStartupDelay` (100 ms startup delay then punctual ticks = 0 dropped, rate 30, later 3-period gap = 2); mutation `detection` ×2.
+- [x] 7.3 `task sweep` runs the built binary instead of `go run`; `task -x sweep` passes status 3 through, plain `task sweep` fails nonzero (Task maps failures to 201), as its description says. Check: `TestBuiltBinaryExitsThreeOnInvalidWindow` (integration: built binary, real broker, starved window = exit 3; `-tick-hz 0` = exit 1 with no dial PUT); cp + SHA-256 mutant `return 1` = `detection`.
+
 ## 6. Follow-up, verification and close
 
 - [x] 6.1 File the flock-wide-measures issue (Q2): #41, unplaced, linked from #33.
