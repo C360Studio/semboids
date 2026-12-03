@@ -11,10 +11,8 @@ import (
 )
 
 const (
-	// entityStatesBucket and communityIndexBucket are the two buckets the graph
-	// pane reads.
-	entityStatesBucket   = "ENTITY_STATES"
-	communityIndexBucket = "COMMUNITY_INDEX"
+	// entityStatesBucket is the bucket the graph pane reads.
+	entityStatesBucket = "ENTITY_STATES"
 
 	// viewTickInterval is the view's fan-out coalescing window. It is kept
 	// deliberately BELOW the SSE flush interval (500ms) so the flush stays the
@@ -28,31 +26,23 @@ const (
 	viewRetryInterval = 5 * time.Second
 )
 
-// graphViews owns the shared read-side subscriptions behind GET
-// /boids/graph/stream. One View per bucket for the whole process replaces the
-// pre-change shape of two WatchAll consumers per connected SSE client
+// graphViews owns the shared read-side subscription behind GET
+// /boids/graph/stream. One View for the whole process replaces the
+// pre-change shape of a WatchAll consumer per connected SSE client
 // (semstreams#579 / ADR-081).
 //
 // Ownership is explicit and injected — ADR-081 specifies no process-global
 // registry — and the views must outlive any single connection, which is what
 // actually delivers the decode-once-across-N amortization.
-// Both views are supervised rather than constructed eagerly, because neither
-// bucket is guaranteed to exist when this service starts:
-//
-//   - ENTITY_STATES is created by graph-ingest shortly AFTER start (the same
-//     reason internal/boidgraph/probe.go has to WaitForBucket). Treating its
-//     absence as a start error would make boot race-dependent.
-//   - COMMUNITY_INDEX may be absent indefinitely, because clustering can be
-//     starved (semstreams#590).
-//
-// While the entity view is absent the stream endpoint answers 503, which is
-// exactly the pre-change behavior. While the community view is absent the pane
-// renders neutral-colored nodes, which is the graph-pane "degrades gracefully"
-// requirement.
+// The view is supervised rather than constructed eagerly, because
+// ENTITY_STATES is created by graph-ingest shortly AFTER start (the same
+// reason internal/boidgraph/probe.go has to WaitForBucket). Treating its
+// absence as a start error would make boot race-dependent. While the view is
+// absent the stream endpoint answers 503, which is the graph-pane "degrades
+// gracefully" requirement.
 type graphViews struct {
-	mu          sync.RWMutex
-	entities    *graphview.View[graphEntity]
-	communities *graphview.View[[]string]
+	mu       sync.RWMutex
+	entities *graphview.View[graphEntity]
 
 	cancel  context.CancelFunc
 	wg      sync.WaitGroup
@@ -70,24 +60,13 @@ func (g *graphViews) entityView() *graphview.View[graphEntity] {
 	return g.entities
 }
 
-// communityView returns the COMMUNITY_INDEX view, or nil if it has not come up
-// yet. Callers MUST tolerate nil.
-func (g *graphViews) communityView() *graphview.View[[]string] {
-	if g == nil {
-		return nil
-	}
-	g.mu.RLock()
-	defer g.mu.RUnlock()
-	return g.communities
-}
-
 // openFunc opens a KV bucket as a view source.
 type openFunc func(ctx context.Context, bucket string) (graphview.WatcherSource, error)
 
-// startGraphViews launches a supervisor per bucket and returns immediately.
+// startGraphViews launches the entity view's supervisor and returns immediately.
 //
-// The Start context owns the lifetime. Each supervisor runs its view's blocking
-// Run on its own goroutine, so joining the supervisors joins every view; stop
+// The Start context owns the lifetime. The supervisor runs the view's blocking
+// Run on its own goroutine, so joining the supervisor joins the view; stop
 // cancels and bounds the caller's wait for that join.
 func startGraphViews(parent context.Context, open openFunc, log logger, metrics *viewMetrics) *graphViews {
 	return startGraphViewsEvery(parent, open, log, metrics, viewRetryInterval)
@@ -99,20 +78,12 @@ func startGraphViewsEvery(parent context.Context, open openFunc, log logger, met
 	ctx, cancel := context.WithCancel(parent)
 	g := &graphViews{cancel: cancel, stopped: make(chan struct{})}
 
-	g.wg.Add(2)
+	g.wg.Add(1)
 	go func() {
 		defer g.wg.Done()
 		supervise(ctx, open, entityStatesBucket, decodeBoidEntity, log, metrics, retry, func(v *graphview.View[graphEntity]) {
 			g.mu.Lock()
 			g.entities = v
-			g.mu.Unlock()
-		})
-	}()
-	go func() {
-		defer g.wg.Done()
-		supervise(ctx, open, communityIndexBucket, decodeCommunity, log, metrics, retry, func(v *graphview.View[[]string]) {
-			g.mu.Lock()
-			g.communities = v
 			g.mu.Unlock()
 		})
 	}()

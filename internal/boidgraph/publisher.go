@@ -197,7 +197,7 @@ func (p *Publisher) publishSnapshot(ctx context.Context, s Snapshot) {
 			Boid: b, OrgID: p.orgID, Platform: p.platform,
 			Tick: s.Tick, ObservedAt: s.At,
 		}
-		baseMsg := message.NewBaseMessage(entity.Schema(), entity, "semboids-sim")
+		baseMsg := message.NewBaseMessage(entity.Schema(), entity, SnapshotSource)
 		data, err := json.Marshal(baseMsg)
 		if err != nil {
 			p.logger.Error("marshal boid entity", slog.Uint64("boid", uint64(b.ID)), slog.Any("error", err))
@@ -259,6 +259,7 @@ func (p *Publisher) clearNeighbors(ctx context.Context, id uint32) {
 		Contract: NeighborContractName,
 		Group:    NeighborGroup,
 		EntityID: BoidEntityID(p.orgID, p.platform, id),
+		Metadata: projection.MutationMetadata{Source: SnapshotSource},
 	}
 	for attempt := 1; attempt <= neighborClearRetries; attempt++ {
 		_, err := p.reconciler.Reconcile(ctx, req)

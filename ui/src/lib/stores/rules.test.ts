@@ -25,6 +25,37 @@ describe("RuleGates store", () => {
     expect(gates.status).toBe("error");
   });
 
+  // spec: boid-ui / Live rule toggles
+  it("a 503 rule list reports unavailable, not an error", async () => {
+    const fetchFn = vi
+      .fn()
+      .mockResolvedValue(new Response("zone rules are unavailable on this substrate", { status: 503 }));
+    const gates = new RuleGates(fetchFn);
+    await gates.load();
+    expect(gates.status).toBe("unavailable");
+    expect(gates.error).toBeNull();
+  });
+
+  // spec: boid-ui / Live rule toggles
+  it("toggle sends no request while unavailable", async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response("", { status: 503 }));
+    const gates = new RuleGates(fetchFn);
+    await gates.load();
+    await gates.toggle("flee");
+    expect(fetchFn).toHaveBeenCalledTimes(1); // the load only
+    expect(gates.states).toEqual({});
+    expect(gates.error).toBeNull();
+  });
+
+  // spec: boid-ui / Live rule toggles
+  it("a non-503 rule list failure is still an error", async () => {
+    const fetchFn = vi.fn().mockResolvedValue(new Response("boom", { status: 500 }));
+    const gates = new RuleGates(fetchFn);
+    await gates.load();
+    expect(gates.status).toBe("error");
+    expect(gates.error).toContain("500");
+  });
+
   it("toggle flips optimistically and keeps on success", async () => {
     const fetchFn = vi
       .fn()

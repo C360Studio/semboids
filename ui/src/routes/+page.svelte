@@ -86,12 +86,16 @@
           class:off={gates.states[chip.kind] === false}
           disabled={gates.status !== "ready" && gates.status !== "error"}
           onclick={() => gates.toggle(chip.kind)}
-          title="Toggle the {chip.label.toLowerCase()} rule"
+          title={gates.status === "unavailable"
+            ? "Zone rules are unavailable on this substrate"
+            : `Toggle the ${chip.label.toLowerCase()} rule`}
         >
           {chip.label}
         </button>
       {/each}
-      {#if gates.error}
+      {#if gates.status === "unavailable"}
+        <span class="gate-unavailable">unavailable on this substrate</span>
+      {:else if gates.error}
         <span class="gate-error" title={gates.error}>toggle failed</span>
       {/if}
     </div>
@@ -131,9 +135,9 @@
       <div class="pane-header">
         <span>substrate graph</span>
         <!-- The zone chips in the app header read as a global colour legend, so
-             without this the graph pane's community hues look like they mean
+             without this the graph pane's flock hues look like they mean
              predator/food/wind too. Say what colour means here, in place. -->
-        <span class="legend">colour = flock community</span>
+        <span class="legend">colour = flock</span>
         <label>
           dial
           <select
@@ -224,6 +228,11 @@
 
   .gate-error {
     color: var(--status-error);
+    font-size: 0.7rem;
+  }
+
+  .gate-unavailable {
+    color: var(--text-muted);
     font-size: 0.7rem;
   }
 

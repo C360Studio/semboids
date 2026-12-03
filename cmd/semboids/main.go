@@ -26,6 +26,7 @@ import (
 	"github.com/c360studio/semengine/natsclient"
 	"github.com/c360studio/semengine/payloadregistry"
 	"github.com/c360studio/semengine/pkg/lifecycle"
+	"github.com/c360studio/semengine/processor/rule"
 	"github.com/c360studio/semengine/service"
 	"github.com/c360studio/semengine/types"
 	"github.com/joho/godotenv"
@@ -178,7 +179,7 @@ func run() error {
 		return fmt.Errorf("register boid lifecycle workflow: %w", err)
 	}
 
-	componentRegistry, manager, err := setupRegistriesAndManager(cfg, lifecycleMgr)
+	componentRegistry, manager, controls, err := setupRegistriesAndManager(cfg, lifecycleMgr)
 	if err != nil {
 		return err
 	}
@@ -198,7 +199,7 @@ func run() error {
 		PayloadRegistry:   payloadReg,
 	}
 
-	if err := configureAndCreateServices(cfg, manager, svcDeps); err != nil {
+	if err := configureAndCreateServices(cfg, manager, svcDeps, controls); err != nil {
 		return err
 	}
 
@@ -325,8 +326,6 @@ func connectToNATS(ctx context.Context, cfg *config.Config, registry *metric.Met
 	natsURLs := "nats://localhost:4222"
 	if envURL := os.Getenv("SEMBOIDS_NATS_URLS"); envURL != "" {
 		natsURLs = envURL
-	} else if envURL := os.Getenv("SEMSTREAMS_NATS_URLS"); envURL != "" {
-		natsURLs = envURL
 	} else if len(cfg.NATS.URLs) > 0 {
 		natsURLs = strings.Join(cfg.NATS.URLs, ",")
 	}
@@ -398,29 +397,30 @@ func extractPlatformMeta(cfg *config.Config) types.PlatformMeta {
 	return types.PlatformMeta{Org: cfg.Platform.Org, Platform: cfg.Platform.ID}
 }
 
-// setupRegistriesAndManager creates registries and the service manager.
-func setupRegistriesAndManager(cfg *config.Config, lifecycleMgr *lifecycle.Manager) (*component.Registry, *service.Manager, error) {
+// setupRegistriesAndManager creates registries, the service manager and the
+// application controls the boids API reads.
+func setupRegistriesAndManager(cfg *config.Config, lifecycleMgr *lifecycle.Manager) (*component.Registry, *service.Manager, *api.Controls, error) {
 	componentRegistry := component.NewRegistry()
 	controls := &api.Controls{}
 	if err := componentregistry.RegisterWithControls(componentRegistry, controls, lifecycleMgr); err != nil {
-		return nil, nil, fmt.Errorf("register components: %w", err)
+		return nil, nil, nil, fmt.Errorf("register components: %w", err)
 	}
 	factories := componentRegistry.ListFactories()
 	slog.Info("Component factories registered", "count", len(factories), "factories", factories)
 
 	serviceRegistry := service.NewServiceRegistry()
 	if err := service.RegisterAll(serviceRegistry); err != nil {
-		return nil, nil, fmt.Errorf("register semengine services: %w", err)
+		return nil, nil, nil, fmt.Errorf("register semengine services: %w", err)
 	}
 	if err := serviceRegistry.Register(api.ServiceName, func(raw json.RawMessage, deps *service.Dependencies) (service.Service, error) {
 		return api.NewWithControls(raw, deps, controls)
 	}); err != nil {
-		return nil, nil, fmt.Errorf("register boids service: %w", err)
+		return nil, nil, nil, fmt.Errorf("register boids service: %w", err)
 	}
 
 	manager := service.NewServiceManager(serviceRegistry)
 	ensureServiceManagerConfig(cfg)
-	return componentRegistry, manager, nil
+	return componentRegistry, manager, controls, nil
 }
 
 // ensureServiceManagerConfig ensures service-manager config exists with defaults.
@@ -448,16 +448,35 @@ func ensureServiceManagerConfig(cfg *config.Config) {
 
 // configureAndCreateServices configures the manager, which constructs every
 // enabled configured service itself (beta.160: construction is part of
-// ConfigureFromServices; a second CreateService pass double-registers).
+// ConfigureFromServices; a second CreateService pass double-registers), then
+// binds the composed rule processor to the boids API (port-zone-steering-rules
+// D1): the component set is fixed once ConfigureFromServices returns.
 func configureAndCreateServices(
 	cfg *config.Config,
 	manager *service.Manager,
 	svcDeps *service.Dependencies,
+	controls *api.Controls,
 ) error {
 	if err := manager.ConfigureFromServices(cfg.Services, svcDeps); err != nil {
 		return fmt.Errorf("configure service manager: %w", err)
 	}
-	return nil
+	return bindRuleControl(controls, service.ComponentsImplementing[*rule.Processor](manager))
+}
+
+// bindRuleControl binds the sole composed rule processor to the boids API.
+// None (a flow that disables it) leaves rule requests answering 503; two or
+// more fail boot, as the API has no way to choose one.
+func bindRuleControl[T api.RuleControl](controls *api.Controls, processors []T) error {
+	switch len(processors) {
+	case 0:
+		slog.Info("No rule processor composed; zone rule toggles answer 503")
+		return nil
+	case 1:
+		controls.BindRules(processors[0])
+		return nil
+	default:
+		return fmt.Errorf("bind rule control: %d rule processors composed, the boids API drives exactly one", len(processors))
+	}
 }
 
 // shutdownBounded runs one host-owned shutdown with a fresh 5s budget and logs

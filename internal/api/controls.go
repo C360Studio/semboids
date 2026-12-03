@@ -1,13 +1,18 @@
 package api
 
-import "sync"
+import (
+	"sync"
 
-// RuleControl is the dedicated live rule activation contract. It does not
-// mutate component composition, which is sealed at boot.
+	"github.com/c360studio/semengine/processor/rule"
+)
+
+// RuleControl is the dedicated live rule activation contract, which
+// *rule.Processor satisfies: read a copy of the live rule set and replace it
+// whole. It does not mutate component composition, which is sealed at boot,
+// and nothing it applies outlives the process (design D3).
 type RuleControl interface {
-	GetRuntimeConfig() map[string]any
-	ValidateConfigUpdate(changes map[string]any) error
-	ApplyConfigUpdate(changes map[string]any) error
+	Rules() []rule.Definition
+	ApplyRules(defs []rule.Definition) error
 }
 
 // SimControl contains the simulation controls exposed by the UI.
@@ -21,8 +26,10 @@ type SimControl interface {
 	SetChurnHz(hz float64) error
 }
 
-// Controls holds only the two named application controls captured at factory
-// construction. Services construct before components, so binding is deferred.
+// Controls holds only the two named application controls: the sim's, captured
+// at its factory construction, and the rule processor's, bound by the host
+// after composition (design D1). Services construct before components, so
+// binding is deferred.
 // It is deliberately not a component discovery or lifecycle registry.
 type Controls struct {
 	mu    sync.RWMutex

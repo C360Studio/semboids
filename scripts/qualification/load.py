@@ -158,8 +158,7 @@ def save(path, value):
     path.write_text(json.dumps(value, indent=2, allow_nan=False) + '\n')
 
 
-REQUIRED_COMPONENTS = ('sim', 'graph-ingest', 'graph-index', 'graph-clustering',
-                       'rule-processor', 'frames-websocket')
+REQUIRED_COMPONENTS = ('sim', 'graph-ingest', 'graph-index', 'rule-processor', 'frames-websocket')
 
 
 def readiness_failures(statuses, metrics, queue, boids):

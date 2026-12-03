@@ -2,10 +2,10 @@
 // for the demo UI. It implements service.Service and the service manager's
 // HTTPHandler so it mounts at /boids on the :8080 API server.
 //
-// Toggles flip the actual zone-steering rules through the rule processor's
-// runtime-reconfiguration interface (real hot-reload — semstreams#455,
-// fixed in beta.135) and clear the kind's active modifiers in the sim so
-// the visual effect stops instantly instead of draining through TTLs.
+// Toggles flip the actual zone-steering rules by replacing the rule
+// processor's live rule set (SemEngine's Rules/ApplyRules) and clear the
+// kind's active modifiers in the sim so the visual effect stops instantly
+// instead of draining through TTLs.
 package api
 
 import (
@@ -16,8 +16,10 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/c360studio/semengine/pkg/graphview"
+	"github.com/c360studio/semengine/processor/rule"
 	"github.com/c360studio/semengine/service"
 )
 
@@ -39,8 +41,6 @@ var kindRules = map[string][]string{
 
 // cullKind is the lifecycle rule kind — excluded from modifier clearing.
 const cullKind = "cull"
-
-type ruleReconfigurer = RuleControl
 
 // modifierClearer is the slice of the sim component the API needs.
 type modifierClearer interface {
@@ -64,6 +64,11 @@ type Service struct {
 	deps     *service.Dependencies
 	logger   *slog.Logger
 	controls *Controls
+
+	// toggleMu serializes rule toggles from read to apply to modifier
+	// clearing: ApplyRules replaces the set whole and accepts a stale one, so
+	// two toggles that read the same set would undo each other.
+	toggleMu sync.Mutex
 
 	// views holds the shared read-side graph subscriptions. One view per bucket
 	// for the whole process — SSE clients attach as subscribers rather than
@@ -98,10 +103,9 @@ func NewWithControls(_ json.RawMessage, deps *service.Dependencies, controls *Co
 
 // Start brings the service up and launches the shared graph views.
 //
-// View construction is supervised, not required: neither bucket is guaranteed
-// to exist at this point (graph-ingest creates ENTITY_STATES shortly after
-// start, and COMMUNITY_INDEX may never appear if clustering is starved), so a
-// missing bucket must not fail startup. The stream endpoint answers 503 until
+// View construction is supervised, not required: ENTITY_STATES is not
+// guaranteed to exist at this point (graph-ingest creates it shortly after
+// start), so a missing bucket must not fail startup. The stream endpoint answers 503 until
 // the entity view attaches, matching the pre-change behavior.
 func (s *Service) Start(ctx context.Context) error {
 	if err := s.BaseService.Start(ctx); err != nil {
@@ -127,26 +131,25 @@ func (s *Service) Stop(ctx context.Context) error {
 }
 
 // rules resolves the explicitly injected live rule control after composition.
-func (s *Service) rules() (ruleReconfigurer, error) {
+func (s *Service) rules() (RuleControl, error) {
 	if r := s.controls.ruleControl(); r != nil {
 		return r, nil
 	}
-	return nil, fmt.Errorf("rule processor not available")
+	return nil, fmt.Errorf("zone rules are unavailable on this substrate")
 }
 
 func (s *Service) clearer() modifierClearer { return s.controls.simControl() }
 
-// kindStates derives per-kind enabled state from the live rule config: a
-// kind is enabled when its primary (entered→modifier) rule is enabled.
-func kindStates(cfg map[string]any) map[string]bool {
-	rules, _ := cfg["rules"].(map[string]any)
+// kindStates derives per-kind enabled state from the live rule set: a kind is
+// enabled when its primary (entered→modifier) rule is loaded and enabled.
+func kindStates(defs []rule.Definition) map[string]bool {
+	enabled := make(map[string]bool, len(defs))
+	for _, def := range defs {
+		enabled[def.ID] = def.Enabled
+	}
 	out := make(map[string]bool, len(kindRules))
 	for kind, ids := range kindRules {
-		enabled := false
-		if rule, ok := rules[ids[0]].(map[string]any); ok {
-			enabled, _ = rule["enabled"].(bool)
-		}
-		out[kind] = enabled
+		out[kind] = enabled[ids[0]]
 	}
 	return out
 }
@@ -329,12 +332,13 @@ func (s *Service) handleRules(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	writeJSON(w, http.StatusOK, kindStates(rp.GetRuntimeConfig()))
+	writeJSON(w, http.StatusOK, kindStates(rp.Rules()))
 }
 
 // handleRuleToggle serves PUT <prefix>/rules/{kind} with body
-// {"enabled": bool}: flips the kind's rule pair through the rule engine's
-// validate+apply runtime path, then clears active modifiers on disable.
+// {"enabled": bool}: flips the kind's rules in the live rule set, which the
+// rule processor checks whole before it applies, then clears active
+// modifiers on disable.
 func (s *Service) handleRuleToggle(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPut {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -361,34 +365,31 @@ func (s *Service) handleRuleToggle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// applyRuleChanges treats the rules map as the complete set (absent
-	// rules are deleted), so round-trip the full live config with just the
-	// kind's pair flipped.
-	cfg := rp.GetRuntimeConfig()
-	rules, ok := cfg["rules"].(map[string]any)
-	if !ok || len(rules) == 0 {
+	// ApplyRules replaces the live set whole, so flip the kind's rules on the
+	// copies Rules returns and hand back the complete set (design D3), one
+	// toggle at a time.
+	s.toggleMu.Lock()
+	defer s.toggleMu.Unlock()
+	defs := rp.Rules()
+	if len(defs) == 0 {
 		http.Error(w, "rule engine has no rules loaded", http.StatusServiceUnavailable)
 		return
 	}
 	found := 0
-	for _, id := range ruleIDs {
-		if rule, ok := rules[id].(map[string]any); ok {
-			rule["enabled"] = *req.Enabled
-			found++
+	for i := range defs {
+		for _, id := range ruleIDs {
+			if defs[i].ID == id {
+				defs[i].Enabled = *req.Enabled
+				found++
+			}
 		}
 	}
 	if found == 0 {
 		http.Error(w, fmt.Sprintf("rules for kind %q not loaded", kind), http.StatusNotFound)
 		return
 	}
-
-	changes := map[string]any{"rules": rules}
-	if err := rp.ValidateConfigUpdate(changes); err != nil {
-		http.Error(w, fmt.Sprintf("validate rule update: %v", err), http.StatusBadRequest)
-		return
-	}
-	if err := rp.ApplyConfigUpdate(changes); err != nil {
-		http.Error(w, fmt.Sprintf("apply rule update: %v", err), http.StatusInternalServerError)
+	if err := rp.ApplyRules(defs); err != nil {
+		http.Error(w, fmt.Sprintf("apply rule update: %v", err), http.StatusBadRequest)
 		return
 	}
 

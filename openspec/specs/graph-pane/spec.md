@@ -7,8 +7,8 @@ TBD - created by archiving change add-graph-pane. Update Purpose after archive.
 The right pane SHALL render the boid graph with sigma.js (WebGL): nodes at
 the boids' real world positions (normalized from graph data — no force
 layout), edges from `flock.neighbor.of` relationships, node color derived from
-the entity's community assignment via the categorical palette (a neutral
-color for unassigned). The pane SHALL reflect the SSE stream — the
+the entity's flock assignment via the categorical palette (a neutral color for
+unassigned). The pane SHALL reflect the SSE stream — the
 substrate's view of the flock, including its lag relative to the canvas
 pane when the dial exceeds ingest budget.
 
@@ -20,8 +20,8 @@ pane when the dial exceeds ingest budget.
 
 #### Scenario: Communities recolor on merge/split
 - **GIVEN** two flocks visible as two node colors
-- **WHEN** the flocks merge and a detection interval elapses
-- **THEN** the merged cluster converges to a single community color
+- **WHEN** the flocks merge and the next batch arrives
+- **THEN** the merged cluster converges to a single color
 
 #### Scenario: Lag is visible, not fatal
 - **GIVEN** a dial setting beyond ingest budget
@@ -42,11 +42,26 @@ failures surface without breaking the pane.
 ### Requirement: Pane degrades gracefully without graph data
 The pane SHALL show a connection/empty status message — never an error
 state that requires reload — when the SSE stream is unavailable or has no
-data yet (stream down, clustering warming up), and SHALL recover
+data yet (stream down, no snapshots applied yet), and SHALL recover
 automatically when data arrives.
 
 #### Scenario: Late-arriving substrate
-- **GIVEN** the UI loaded before clustering produced any communities
+- **GIVEN** the UI loaded before any flock assignment existed
 - **WHEN** the first assignments arrive
-- **THEN** nodes recolor from neutral to community colors without reload
+- **THEN** nodes recolor from neutral to flock colors without reload
+
+### Requirement: Live flocks keep distinct colors
+While there are no more live flocks than palette colors, the pane SHALL draw
+distinct flocks in distinct colors, and a flock SHALL keep its color for as
+long as its identifier persists.
+
+#### Scenario: Two flocks, two colors
+- **GIVEN** two visibly separate flocks on the canvas
+- **WHEN** their neighbor relationships have been applied
+- **THEN** the graph pane draws them in two different colors
+
+#### Scenario: A merged flock keeps a color it had
+- **GIVEN** two flocks drawn in two colors
+- **WHEN** they merge into one flock under one of their identifiers
+- **THEN** the merged flock is drawn in that identifier's existing color
 
