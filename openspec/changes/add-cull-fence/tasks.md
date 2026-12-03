@@ -1,7 +1,6 @@
 ## 1. Approval
 
-- [ ] 1.1 Hold: OPEN-Q proposal awaits owner approval. A fresh judge (hold-my-beer) or the owner approves
-  `proposal.md` and `design.md` at the digest `task spec:queue` prints. History: Q1 ruled (2026-12-03T00:24:24Z);
+- [x] 1.1 The judge accepted the revised proposal and design at `sha256:6c04b69c51d0`. History: Q1 ruled (2026-12-03T00:24:24Z);
   approval at `sha256:5e04ce107b7f` declined (00:27:39Z); Q2 ruled (c) (00:36:04Z); accepted at `sha256:cf11568636e4`
   (00:41:26Z), superseded by the review round 1 edits to D2 and D4 (section 4).
 

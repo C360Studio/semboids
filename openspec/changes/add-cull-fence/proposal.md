@@ -1,6 +1,7 @@
 # Proposal: A Culled Boid Stays Deleted
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:6c04b69c51d0
 
 ## Decisions you are making by approving
 
