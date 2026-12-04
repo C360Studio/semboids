@@ -6,7 +6,7 @@
 
 ## 2. Substrate-change ADR (#31 pull request; touches only `docs/adr/` and this change's folder)
 
-- [ ] 2.1 Write `docs/adr/002-semengine-substrate.md` in ADR-001's sections (Status, Context, Decision,
+- [x] 2.1 Write `docs/adr/002-semengine-substrate.md` in ADR-001's sections (Status, Context, Decision,
   Consequences). Premises: engine tag and peeled commit from `go.mod` and the qualification report
   (`docs/migration/semengine-port/qualification/README.md`); behavior changes from the archived changes
   `2026-12-03-port-flock-communities`, `2026-12-03-add-cull-fence` and the egress spec (`openspec/specs/flock-egress`);
@@ -16,6 +16,9 @@
   Check: every SHA, tag, issue number and link in the ADR is read back from its source (`go list -m`,
   `git cat-file`, `gh issue view`, `gh api`), and `git diff --name-only origin/main` lists only `docs/adr/` and
   this change's folder.
+  Done: tag peeled to `4c91ebf8…` by `git ls-remote`; `go.mod` at `9c74e9f` and HEAD pins `v0.1.0-alpha.11`;
+  `f0d9ce7`, `84eb826`, `caba006`, `9c74e9f` full SHAs from `git log`, PR #47 and #55 merge commits from `gh pr
+  view`; 18 GitHub links resolved by `gh api`; `GOWORK=off go list -deps ./...` lists 0 `semstreams` packages.
 - [ ] 2.2 The #31 pull request: every required check green with no open `class:flake` issue, `implemented-by:`
   recorded, review as the gate requires for its diff. It merges with this change open.
 
