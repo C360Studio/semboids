@@ -106,7 +106,7 @@ export function createFlockConnection(opts: FlockConnectionOptions): FlockConnec
 let singleton: FlockConnection | null = null;
 
 /**
- * Browser singleton. The frame stream is served by the semstreams
+ * Browser singleton. The frame stream is served by the SemEngine
  * websocket-output on :8081 in dev (Caddy proxies /ws in prod).
  */
 export function getFlockConnection(): FlockConnection {

@@ -1,6 +1,6 @@
 // Package flock implements the in-process Reynolds boids engine: separation,
 // cohesion, and alignment over a toroidal 2D world with spatial-hash neighbor
-// queries. Per ADR-001 this package is pure simulation — it has no SemStreams
+// queries. Per ADR-001 this package is pure simulation — it has no substrate
 // imports and performs no I/O; the tick loop is driven and published by the
 // sim component that owns it.
 package flock

@@ -1,4 +1,4 @@
-// Package boidgraph publishes flock state into the SemStreams graph: boid
+// Package boidgraph publishes flock state into the SemEngine graph: boid
 // Graphable payloads (position/velocity properties + flock.neighbor.of
 // relationships), snapshot derivation types, and the decoupled publisher
 // that keeps JetStream pressure off the physics loop (ADR-001; design D1/D2
@@ -54,8 +54,7 @@ func (e *Entity) EntityID() string {
 // neighbor-set reset sentinel — api/graphstream.go), and flock.neighbor.of
 // relationships. The neighbor set is cleared on emptying via a reconcile of
 // the neighbor group to empty, not the count: the stream merge cannot express
-// now-zero (see publisher.go clearNeighbors / TestNeighborEmptyGate;
-// semstreams#578, resolved by beta.160's entity.reconcile).
+// now-zero (see publisher.go clearNeighbors / TestNeighborEmptyGate).
 func (e *Entity) Triples() []message.Triple {
 	entityID := e.EntityID()
 	mk := func(predicate string, object any) message.Triple {

@@ -25,9 +25,8 @@ const (
 
 // NeighborContract declares the reconcile-mode group for `flock.neighbor.of`.
 // Reconcile is what lets an empty desired set express "now zero neighbors" —
-// the beta.160 typed replacement for the removed
-// `graph.mutation.triple.remove` operation (semstreams#578, resolved
-// upstream). The contract validates caller intent only; bulk snapshot
+// the typed replacement for the removed `graph.mutation.triple.remove`
+// operation. The contract validates caller intent only; bulk snapshot
 // publishing stays on the batch stream lane (ADR-001 / design D1).
 func NeighborContract() projection.Contract {
 	return projection.Contract{

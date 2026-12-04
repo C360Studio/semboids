@@ -1,5 +1,7 @@
 # Graph Dial — First Look (200 boids, beta.137)
 
+> **Substrate: measured on SemStreams `v1.0.0-beta.137`.** Historical: SemBoids now runs on SemEngine ([ADR-002](../adr/002-semengine-substrate.md)), and these numbers are not comparable as like for like with SemEngine measurements ([migration records](../migration/README.md)).
+
 Captured 2026-07-04 during `add-graph-pane` verification (task 5.2). Not
 the formal campaign — a first characterization of the instrument.
 

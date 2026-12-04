@@ -7,7 +7,7 @@
 }
 
 :3000 {
-	# Flock frame stream (semstreams output/websocket on :8081)
+	# Flock frame stream (SemEngine output/websocket on :8081)
 	handle /ws {
 		reverse_proxy {$WS_HOST:backend:8081}
 	}

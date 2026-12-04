@@ -30,8 +30,7 @@ ok "Backend built"
 
 # ── NATS (isolated on :24222) ─────────────────────────────────────────────────
 # The demo runs its OWN NATS on :24222, NOT the standard :4222, so it never
-# collides with a sibling sem* stack that already owns :4222 (config-bucket
-# collision, semstreams#459). The backend is pointed at it via
+# collides with a sibling sem* stack that already owns :4222. The backend is pointed at it via
 # SEMBOIDS_NATS_URLS. Container: semboids-demo-nats (distinct from the
 # task dev:nats:start container).
 NATS_NAME=semboids-demo-nats

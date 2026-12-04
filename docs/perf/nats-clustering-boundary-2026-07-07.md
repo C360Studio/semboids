@@ -1,5 +1,7 @@
 # NATS Clustering Boundary — why scale-out doesn't move our melt
 
+> **Substrate: measured on SemStreams `v1.0.0-beta.142`.** Historical: SemBoids now runs on SemEngine ([ADR-002](../adr/002-semengine-substrate.md)), and these numbers are not comparable as like for like with SemEngine measurements ([migration records](../migration/README.md)).
+
 A recurring question: SemStreams has NATS clustering on the roadmap — should
 semboids suggest users run a cluster, given how hard we hammer the substrate?
 For the load shape semboids actually produces, **no** — and this note records

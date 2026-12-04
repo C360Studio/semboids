@@ -4,16 +4,16 @@ schema: spec-driven
 # 1.5). Detailed human references: openspec/project.md (Purpose + Product
 # Boundary + Conventions) and AGENTS.md.
 context: |
-  SemBoids is a classic Reynolds boids simulator and SemStreams load-generator
-  demo (Go 1.26, SemStreams by tag, NATS JetStream, SvelteKit/Svelte 5 ui/,
+  SemBoids is a classic Reynolds boids simulator and SemEngine load-generator
+  demo (Go 1.26, SemEngine by tag, NATS JetStream, SvelteKit/Svelte 5 ui/,
   Taskfile). It owns domain semantics only — physics, zones, flock UI; the
   substrate (graph, rules, lifecycle, websocket egress) is consumed from
-  SemStreams, never reimplemented; substrate gaps file upstream as SemStreams
+  SemEngine, never reimplemented; substrate gaps file upstream as SemEngine
   issues, never app-side workarounds.
 
   Architecture non-negotiable: per-tick physics state never routes through
-  NATS/rules/lifecycle/graph-ingest (hybrid split, decided 2026-07-04 —
-  SemStreams ADR-040 and its 10-30ms/entity write budget make it 30-450x too
+  NATS/rules/lifecycle/graph-ingest (hybrid split, ADR-001, decided
+  2026-07-04 — a 10-30ms/entity graph write budget makes it 30-450x too
   slow). Physics is an in-process 30Hz loop; rules fire on zone transitions and
   emit steering modifiers; lifecycle handles spawn/despawn; graph snapshots
   flow at a tunable dial for profiling; output/websocket streams frames
@@ -30,7 +30,7 @@ rules:
     - Always include a "## Non-goals" section (boundary discipline).
     - State explicitly whether the change touches the physics hot path, and if
       so, confirm it stays off NATS/rules/graph-ingest.
-    - Substrate gaps discovered go to the SemStreams issue queue, not app-side
+    - Substrate gaps discovered go to the SemEngine issue queue, not app-side
       workarounds — name the issue to file, if any.
   specs:
     - Specs describe CURRENT behavior verified against code, not aspirations.
