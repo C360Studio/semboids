@@ -2,8 +2,7 @@
 
 ## 1. Approval
 
-- [ ] 1.1 Owner or judge approves `proposal.md`.
-  Hold: OPEN-Q proposal awaits owner approval
+- [x] 1.1 Owner or judge approves `proposal.md`.
 
 ## 2. Substrate-change ADR (#31 pull request; touches only `docs/adr/` and this change's folder)
 
@@ -37,8 +36,8 @@
 - [ ] 3.5 `docs/migration/` index page naming which reports are historical and `9c74e9f` as the baseline re-run
   commit.
 - [ ] 3.6 Each SemStreams issue SemBoids filed closed or re-homed, listed with its link in the #32 PR body.
-- [ ] 3.7 Stale canonical specs (`flock-egress`, `flock-physics`, `graph-snapshots`) reworded as the proposal's
-  spec decision rules.
+- [ ] 3.7 In the #32 PR, open a separate design-track change for the wording in `flock-egress`, `flock-physics`
+  and `graph-snapshots`. Obtain its proposal and design approval before applying the deltas, and archive it in #32.
 - [ ] 3.8 Final search: `git grep -in semstreams` at the #32 head, judged match by match; each surviving match is a
   historical migration record or an archived OpenSpec change, and the #32 PR body lists every surviving match
   outside `docs/migration/` and `openspec/changes/archive/` with the content that makes it historical.

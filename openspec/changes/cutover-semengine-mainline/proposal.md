@@ -1,6 +1,7 @@
 # Proposal: Record the Mainline SemEngine Cutover and Close the Port
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:5d51ec4d21bf
 
 Track: `quick` — adds no Requirement and edits no capability under `openspec/specs/`, adds no surface an adopting
 repository can reach, and touches no boot path, ack or durability behavior, or gate file: `main` already runs on
