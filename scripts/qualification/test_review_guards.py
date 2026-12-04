@@ -83,17 +83,19 @@ class ReviewGuards(unittest.TestCase):
     def test_steady_activation_requires_full_public_readiness(self):
         statuses = {name: {'enabled': True, 'state': 'started', 'healthy': True}
                     for name in load.REQUIRED_COMPONENTS}
-        for substrate in ('semstreams', 'semengine'):
+        substrate = 'semengine'
+        for prefix, failures in [(substrate, 0), ('other', 6)]:
             text = 'boids_lifecycle_spawns_total 200\nboids_lifecycle_culls_total 0\n'
             text += 'boids_graph_dial_hz 0\nboids_graph_entities_published_total 0\n'
             for provider in ('graph_ingest', 'graph_index'):
                 for suffix, value in [('bootstrap_complete', 1), ('readiness', 1), ('lag', 0)]:
-                    text += f'{substrate}_{provider}_{suffix} {value}\n'
+                    text += f'{prefix}_{provider}_{suffix} {value}\n'
             metrics = load.exposition(text)
             queue = {'outstanding': 0}
-            self.assertEqual(load.readiness_failures(statuses, metrics, queue, 200, substrate), [])
-            other = 'semengine' if substrate == 'semstreams' else 'semstreams'
-            self.assertEqual(len(load.readiness_failures(statuses, metrics, queue, 200, other)), 6)
+            # Provider gauges under another namespace are not the substrate's: 2 providers x 3 gauges fail.
+            self.assertEqual(len(load.readiness_failures(statuses, metrics, queue, 200, substrate)), failures)
+            if failures:
+                continue
             for mutate in [lambda s,m,q: s['graph-ingest'].update(state='initialized'),
                            lambda s,m,q: s['graph-index'].update(healthy=False),
                            lambda s,m,q: m.pop(f'{substrate}_graph_index_bootstrap_complete'),
@@ -129,19 +131,16 @@ class ReviewGuards(unittest.TestCase):
         self.assertEqual(load.family('semengine', load.POISON), 'semengine_graph_ingest_poisoned_entities')
         self.assertEqual(load.missing_families(metrics, metrics, names.values()), [])
         self.assertEqual(load.missing_families({}, metrics, names.values()), list(names.values()))
-        semstreams = load.counters('semstreams')
-        self.assertEqual(load.missing_families(metrics, metrics, semstreams.values()),
-                         [name for name in semstreams.values() if name.startswith('semstreams_')])
         with self.assertRaises(ValueError):
-            load.family('semstream', 'x')
+            load.family('other', 'x')
 
     def test_substrate_must_match_the_binary(self):
         engine = 'path\tgithub.com/c360studio/semboids/cmd/semboids\n\tdep\tgithub.com/c360studio/semengine\tv0.1.0-alpha.11\th1:x=\n'
-        streams = '\tdep\tgithub.com/c360studio/semstreams\tv1.0.0-beta.162\th1:y=\n'
+        other = '\tdep\tgithub.com/c360studio/other\tv1.0.0\th1:y=\n'
         load.check_substrate('semengine', engine)
-        load.check_substrate('semstreams', streams)
-        for substrate, text in [('semstreams', engine), ('semengine', streams), ('semengine', engine + streams),
-                                ('semengine', 'path\tgithub.com/c360studio/semengine/cmd/x\n')]:
+        load.check_substrate('semengine', engine + other)
+        for substrate, text in [('semengine', other), ('semengine', 'path\tgithub.com/c360studio/semengine/cmd/x\n'),
+                                ('other', engine)]:
             with self.assertRaises(RuntimeError):
                 load.check_substrate(substrate, text)
 

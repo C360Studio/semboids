@@ -20,9 +20,9 @@ import urllib.request
 
 # SemBoids' own broker fixture line (SemEngine's fixture pin); both arms run on it.
 IMAGE = (Path(__file__).resolve().parents[2] / 'internal/natstest/nats-image').read_text().strip()
-# The substrate module each arm must link; family names differ only in this namespace.
-MODULES = {'semstreams': 'github.com/c360studio/semstreams', 'semengine': 'github.com/c360studio/semengine'}
-# key: (substrate-namespaced?, family name or suffix). One table, both substrates.
+# The substrate module each arm must link; namespaced family names take its key as prefix.
+MODULES = {'semengine': 'github.com/c360studio/semengine'}
+# key: (substrate-namespaced?, family name or suffix).
 FAMILIES = {
     'acked_entities': (False, 'boids_graph_entities_published_total'),
     'completed_snapshot_attempts': (False, 'boids_graph_snapshots_published_total'),
