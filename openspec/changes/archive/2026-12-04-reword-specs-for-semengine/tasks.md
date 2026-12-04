@@ -12,7 +12,9 @@
   Done: four citations updated in `9177aaa`; `scripts/ateam test-spec --base origin/main` passes with the deltas in
   flight. The canonical specs were edited in the same commit to match the delta blocks verbatim (checked by block
   comparison), so the archive syncs nothing (`openspec archive` trial on a copy: "Specs already in sync").
-- [ ] 2.2 Archive this change with its deltas synced to `openspec/specs/` (D1–D3). Check: `task spec:check` passes,
+- [x] 2.2 Archive this change with its deltas synced to `openspec/specs/` (D1–D3). Check: `task spec:check` passes,
   `git diff` on the three canonical specs shows only the D1–D3 phrases and the D1 heading, and
   `git grep -in semstreams openspec/specs/flock-egress openspec/specs/flock-physics openspec/specs/graph-snapshots`
   returns nothing.
+  Done: `openspec archive` reports the specs already in sync (applied in `9177aaa`); the spec diff against `main`
+  is the D1 heading and the three phrases; the search returns nothing.

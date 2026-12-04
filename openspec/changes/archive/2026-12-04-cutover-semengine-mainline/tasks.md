@@ -79,5 +79,7 @@
 
 ## 4. Close
 
-- [ ] 4.1 After #32's approving review record, archive this change in a documents-only commit before auto-merge is
+- [x] 4.1 After #32's approving review record, archive this change in a documents-only commit before auto-merge is
   armed. Epic closure is not a task here: the #32 merge closes #16, and its post-merge handoff confirms it.
+  Done: archived after the round-2 APPROVE at `a256910` (PR #57 comment 7413920930), with
+  `reword-specs-for-semengine`, in one documents-only commit.
