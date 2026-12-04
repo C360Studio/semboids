@@ -24,21 +24,35 @@
 
 ## 3. Post-cutover sweep (#32 pull request; scope per the proposal's sweep decision)
 
-- [ ] 3.1 Agent instructions: `AGENTS.md` (tech stack, diagram labels, substrate relationship and its table, related
+- [x] 3.1 Agent instructions: `AGENTS.md` (tech stack, diagram labels, substrate relationship and its table, related
   repos, broker image) and `.agents/contracts/` brought to SemEngine; `CLAUDE.md` stays exactly `@AGENTS.md`.
   Check: `task ateam:doctor` green.
-- [ ] 3.2 `README.md`, `openspec/project.md`, `openspec/README.md`, runbook and tutorial pages under `docs/`,
+  Done: tech stack, diagram, substrate section and table (from the `semengine/` imports in `*.go`), related repos and
+  `go-reviewer.md` name SemEngine; broker image unchanged (`taskfiles/dev.yml:52`, `nats:2.12-alpine`); `CLAUDE.md`
+  untouched; `task ateam:doctor` exit 0.
+- [x] 3.2 `README.md`, `openspec/project.md`, `openspec/README.md`, runbook and tutorial pages under `docs/`,
   comments and user-visible text brought to SemEngine.
-- [ ] 3.3 Perf: every baseline under `docs/perf/` labeled with the substrate it was measured on; metric names in
+  Done: README status rewritten for SemEngine, SemStreams-era status moved to `docs/migration/README.md`; `docs/`
+  has no runbook or tutorial pages beyond `perf/`, `migration/` and `adr/`; Go comments, UI copy, Caddyfile,
+  `configs/flock.json` description, `openspec/config.yaml`, Taskfile, revive and demo comments updated.
+- [x] 3.3 Perf: every baseline under `docs/perf/` labeled with the substrate it was measured on; metric names in
   `cmd/sweep` updated where stale. Check: `task verify` green.
-- [ ] 3.4 Strip SemStreams baseline support from `scripts/qualification` (owner ruling on #32, comment 7412776306):
+  Done: all eight `docs/perf/` reports labeled with the SemStreams build pinned when each was added (`go.mod` at each
+  report's adding commit); `cmd/sweep` metric names were already `semengine_*`, one stale issue reference dropped;
+  `task verify` green.
+- [x] 3.4 Strip SemStreams baseline support from `scripts/qualification` (owner ruling on #32, comment 7412776306):
   `campaign.py`'s `--baseline-substrate` default `semstreams` (`:13`), `load.py`'s `MODULES` key (`:24`), the
   SemStreams cases in `test_review_guards.py` (`:86-143`), and every other live reference. Check: the harness's
   Python tests pass (`python3 -m unittest discover -s scripts/qualification -p 'test_*.py'`), and
   `git grep -in semstreams scripts/qualification` returns nothing.
-- [ ] 3.5 `docs/migration/` index page naming which reports are historical and `9c74e9f` as the baseline re-run
+  Done: 17 Python tests OK; search empty; non-destructive `cp` + SHA-256 mutation of `load.py` (three mutants):
+  3 detection after adding the refusal case `('other', engine)`.
+- [x] 3.5 `docs/migration/` index page naming which reports are historical and `9c74e9f` as the baseline re-run
   commit.
-- [ ] 3.6 Each SemStreams issue SemBoids filed closed or re-homed, listed with its link in the #32 PR body.
+  Done: `docs/migration/README.md`.
+- [x] 3.6 Each SemStreams issue SemBoids filed closed or re-homed, listed with its link in the #32 PR body.
+  Done: the three still open (semstreams#465, #498, #1447) closed with reasons; listed in the PR body and
+  `docs/migration/README.md`.
 - [ ] 3.7 In the #32 PR, open a separate design-track change for the wording in `flock-egress`, `flock-physics`
   and `graph-snapshots`. Obtain its proposal and design approval before applying the deltas, and archive it in #32.
 - [ ] 3.8 Final search: `git grep -in semstreams` at the #32 head, judged match by match; each surviving match is a
