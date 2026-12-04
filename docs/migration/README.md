@@ -18,7 +18,7 @@ the qualification report compare the two.
 
 `main` no longer measures a SemStreams arm: the post-cutover sweep (#32) removed SemStreams support from
 `scripts/qualification`. To re-run the comparison, check out
-`9c74e9f48e69f43cf69095807c17be856796bb66`, the last `main` commit whose `scripts/qualification` accepts
+`9c74e9f48e69f43cf69095807c17be856796bb66`, a `main` commit whose `scripts/qualification` accepts
 `--baseline-substrate semstreams`, and follow the qualification report's *Reproduce* section from that checkout. The
 baseline arm is built from `f0d9ce772ebcac1181a5acec2932587ee229be4f`.
 

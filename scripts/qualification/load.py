@@ -18,10 +18,23 @@ import threading
 import time
 import urllib.request
 
+ROOT = Path(__file__).resolve().parents[2]
 # SemBoids' own broker fixture line (SemEngine's fixture pin); both arms run on it.
-IMAGE = (Path(__file__).resolve().parents[2] / 'internal/natstest/nats-image').read_text().strip()
+IMAGE = (ROOT / 'internal/natstest/nats-image').read_text().strip()
 # The substrate module each arm must link; namespaced family names take its key as prefix.
 MODULES = {'semengine': 'github.com/c360studio/semengine'}
+
+
+def retired_module():
+    """Module path of the substrate SemBoids left (ADR-002), read from the shared-pin migration record."""
+    record = ROOT / 'docs/migration/shared-pin'
+    pins = json.loads((record / 'pins.json').read_text())
+    evidence = next(v['origin_evidence'] for v in pins.values() if isinstance(v, dict) and 'origin_evidence' in v)
+    return json.loads((record / evidence).read_text())['Path']
+
+
+# Not selectable as an arm; a binary that also links it is refused (no mixed-substrate runs).
+RETIRED = retired_module()
 # key: (substrate-namespaced?, family name or suffix).
 FAMILIES = {
     'acked_entities': (False, 'boids_graph_entities_published_total'),
@@ -57,11 +70,13 @@ def counters(substrate):
 
 def check_substrate(substrate, go_version_m):
     """Refuse a binary whose module list does not link exactly the named substrate."""
-    linked = {name for name, module in MODULES.items()
+    if substrate not in MODULES:
+        raise RuntimeError(f'unknown substrate {substrate!r}')
+    linked = {module for module in [*MODULES.values(), RETIRED]
               if any(line.split()[1:2] == [module] for line in go_version_m.splitlines()
                      if line.split()[:1] == ['dep'])}
-    if linked != {substrate}:
-        raise RuntimeError(f'--substrate {substrate} but the binary links {sorted(linked) or "neither"}')
+    if linked != {MODULES[substrate]}:
+        raise RuntimeError(f'--substrate {substrate} but the binary links {sorted(linked) or "no substrate"}')
 
 
 def missing_families(start, end, names):

@@ -60,9 +60,9 @@ What the demo does today:
 
 - **Zone steering** (`add-zone-steering`): predator/food/wind zones live as
   graph entities via graph-ingest; the sim publishes edge-triggered transition
-  events, and seven expression rules (six steering, one predator cull)
-  translate them into TTL'd steering modifiers applied inside the physics
-  force budget, with live rule toggles in the UI.
+  events, and six expression rules translate them into TTL'd steering
+  modifiers applied inside the physics force budget, with live rule toggles
+  in the UI.
 - **Split screen**: Canvas 2D flock on the left, the substrate's own graph on
   the right (sigma.js at real positions, flocks colored from applied
   `flock.neighbor.of` links, a runtime load dial).

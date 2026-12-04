@@ -3,6 +3,7 @@ import copy
 from pathlib import Path
 import tempfile
 import subprocess
+import sys
 import json
 import unittest
 from unittest.mock import Mock, patch
@@ -136,13 +137,34 @@ class ReviewGuards(unittest.TestCase):
 
     def test_substrate_must_match_the_binary(self):
         engine = 'path\tgithub.com/c360studio/semboids/cmd/semboids\n\tdep\tgithub.com/c360studio/semengine\tv0.1.0-alpha.11\th1:x=\n'
-        other = '\tdep\tgithub.com/c360studio/other\tv1.0.0\th1:y=\n'
-        load.check_substrate('semengine', engine)
-        load.check_substrate('semengine', engine + other)
-        for substrate, text in [('semengine', other), ('semengine', 'path\tgithub.com/c360studio/semengine/cmd/x\n'),
-                                ('other', engine)]:
-            with self.assertRaises(RuntimeError):
+        ordinary = '\tdep\tgithub.com/nats-io/nats.go\tv1.55.0\th1:y=\n\tdep\tgopkg.in/yaml.v3\tv3.0.1\th1:z=\n'
+        retired = f'\tdep\t{load.RETIRED}\tv1.0.0-beta.162\th1:r=\n'
+        load.check_substrate('semengine', engine + ordinary)
+        for substrate, text in [('semengine', ordinary), ('semengine', 'path\tgithub.com/c360studio/semengine/cmd/x\n'),
+                                ('semengine', engine + retired), ('semengine', retired + engine + ordinary),
+                                ('semengine', retired), ('other', engine)]:
+            with self.assertRaises(RuntimeError, msg=text):
                 load.check_substrate(substrate, text)
+
+    def test_retired_substrate_is_the_migrated_module_and_not_selectable(self):
+        # Oracle: the shared-pin dependency delta, a different migration record from the one load.py reads,
+        # names the module the migration version-changed; the retired module must be that one, not SemEngine.
+        delta = json.loads((load.ROOT / 'docs/migration/shared-pin/target/dependency-delta.json').read_text())
+        self.assertIn(load.RETIRED, {row['module'] for row in delta['version_changed']})
+        self.assertNotIn(load.RETIRED, load.MODULES.values())
+        key = load.RETIRED.rsplit('/', 1)[1]
+        self.assertNotIn(key, load.MODULES)
+        with self.assertRaises(ValueError):
+            load.family(key, 'x')
+        here = Path(__file__).resolve().parent
+        args = ['--binary', 'b', '--source', 's', '--label', 'l', '--out', 'o']
+        for script, flags in [('load.py', [*args, '--substrate', key]), ('operations.py', [*args, '--substrate', key]),
+                              ('campaign.py', ['--baseline-binary', 'b', '--baseline-source', 's', '--target-binary', 'b',
+                                               '--target-source', 's', '--out', 'o', '--baseline-substrate', key])]:
+            result = subprocess.run([sys.executable, str(here / script), *flags], capture_output=True, text=True,
+                                    timeout=30, cwd=here)
+            self.assertEqual(result.returncode, 2, script)
+            self.assertIn('invalid choice', result.stderr, script)
 
     def test_unavailable_rates_are_unproved_and_other_results_survive(self):
         def run(name, committed, offered=410.0, p99=0.3):

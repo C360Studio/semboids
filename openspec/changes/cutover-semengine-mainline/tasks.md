@@ -66,7 +66,16 @@
   judge ruled them historical on content, PR #57 comment 7413485684), ADR-002 (14), the eight labeled
   `docs/perf/` reports (45) and `migration-qualification` (10); each listed per match in the PR body.
 - [x] 3.9 The #32 PR body says `Closes #32` and `Closes #16`; its tasks beyond 3.1–3.8 are appended here.
-  Done: the PR body carries both lines; no tasks beyond 3.1–3.8.
+  Done: the PR body carries both lines; tasks 3.10–3.11 below come from review round 1.
+- [x] 3.10 Review round 1 (PR #57 comment 7413701424, REQUEST CHANGES at `08351f2`), blocking: keep refusing a
+  binary that links both SemEngine and the retired substrate. Check: an engine-only build with ordinary
+  dependencies passes, a mixed build fails `check_substrate` (which `load.py` and `operations.py` run before launch),
+  and the retired arm is not a CLI choice of `load.py`, `operations.py` or `campaign.py`.
+  Done: `load.RETIRED` read from the shared-pin migration record (`pins.json` origin evidence) and included in the
+  linked-module set; 18 Python tests OK; `cp` + SHA-256 mutation of copies: 6 mutants, 6 detection.
+- [x] 3.11 Review round 1, labels and wording: `graph-dial-first-look.md` banner names beta.137 and beta.138 with
+  their sections; `docs/migration/README.md` drops "last"; `README.md` counts six steering rules and leaves the cull
+  to the lifecycle bullet.
 
 ## 4. Close
 
