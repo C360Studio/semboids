@@ -1,6 +1,7 @@
 # Proposal: Name SemEngine in Three Canonical Specs
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:663b798f5987
 
 Track: `design` — it edits three capabilities under `openspec/specs/` (`flock-egress`, `flock-physics`,
 `graph-snapshots`), as the judge required on #32
