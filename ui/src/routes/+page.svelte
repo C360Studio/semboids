@@ -232,7 +232,7 @@
   }
 
   .gate-unavailable {
-    color: var(--text-muted);
+    color: var(--ui-text-secondary);
     font-size: 0.7rem;
   }
 
