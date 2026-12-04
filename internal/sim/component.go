@@ -1,4 +1,4 @@
-// Package sim wraps the flock physics engine in a SemStreams Input component:
+// Package sim wraps the flock physics engine in a SemEngine Input component:
 // the "external system" is the simulation itself. Per ADR-001 the tick loop
 // publishes exactly one aggregated frame per tick to the egress subject as a
 // fire-and-forget core-NATS publish — no per-boid substrate traffic.
@@ -402,8 +402,7 @@ func (c *Component) maybeSnapshot(now time.Time) {
 }
 
 // ClearModifierKind drops all active and staged modifiers of a kind. The
-// boids API calls this alongside real rule toggling (semstreams#455 fixed
-// in beta.135) so a toggled-off behavior stops instantly instead of
+// boids API calls this alongside real rule toggling so a toggled-off behavior stops instantly instead of
 // draining through TTLs.
 func (c *Component) ClearModifierKind(kind string) error {
 	return c.steering.clearKind(kind)

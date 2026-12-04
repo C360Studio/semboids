@@ -158,7 +158,7 @@ func (s *steeringState) stage(m modifier) {
 // clearKind drops all active and staged modifiers of a kind — used when the
 // kind's rules are toggled off so the visual effect ends immediately rather
 // than draining through TTLs. Rule toggling itself lives in the rule engine
-// (real hot-reload since semstreams#455 / beta.135).
+// (real hot-reload).
 func (s *steeringState) clearKind(kind string) error {
 	k, ok := kindNames[kind]
 	if !ok || k == modCancel {

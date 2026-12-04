@@ -5,13 +5,13 @@
 SemBoids is a classic Reynolds boids simulator — a fun demo for the C360 `sem*`
 family celebrating simple-yet-detailed over complex: three steering rules
 (separation, cohesion, alignment) producing emergent flocking. It doubles as a
-calibrated load generator for the SemStreams substrate: the graph-ingest rate
+calibrated load generator for the SemEngine substrate: the graph-ingest rate
 is a dial we crank until something melts, profile with pprof, and file upstream.
 
 ## Tech Stack
 
-- Go 1.26.x backend, `github.com/c360studio/semstreams` pinned by tag
-- NATS JetStream (KV + streams) via SemStreams runtime
+- Go 1.26.x backend, `github.com/c360studio/semengine` pinned by tag (ADR-002)
+- NATS JetStream (KV + streams) via the SemEngine runtime
 - SvelteKit 2 + Svelte 5 runes UI in `ui/` (adapter-node behind Caddy)
 - Canvas 2D for the boid spatial pane; sigma.js v3 + graphology for the graph pane
 - Taskfile runner, revive lint, Prometheus metrics, pprof
@@ -19,7 +19,7 @@ is a dial we crank until something melts, profile with pprof, and file upstream.
 ## Architecture (CRITICAL — the hybrid split)
 
 **Per-tick physics state never routes through NATS, rules, lifecycle, or
-graph-ingest.** SemStreams ADR-040 retired boids-through-rules; the graph write
+graph-ingest.** ADR-001 retired boids-through-rules: the graph write
 budget (10–30ms/entity) is 30–450× too slow for per-tick updates, and rule
 KV-watch coalescing drops intermediate updates by design. Decided 2026-07-04.
 
@@ -28,12 +28,12 @@ KV-watch coalescing drops intermediate updates by design. Decided 2026-07-04.
 │  physics loop (30Hz ticker, spatial hash)  │
 │    │ positions        ▲ steering modifiers │
 │    ▼                  │                    │
-│  ┌─ semstreams components ──────────────┐  │
+│  ┌─ semengine components ───────────────┐  │
 │  │ ws-output ──► browser canvas         │  │
 │  │ graph-ingest ◄─ snapshot @ DIAL Hz   │  │
 │  │ rule proc ◄─ zone transitions        │  │
 │  │ lifecycle ◄─ spawn/despawn           │  │
-│  │ graph-clustering ─► flock communities│  │
+│  │ graph reads ─► flock communities     │  │
 │  └──────────────────────────────────────┘  │
 │  pprof :6060   metrics :9090   api :8080   │
 └────────────────────────────────────────────┘
@@ -46,9 +46,10 @@ KV-watch coalescing drops intermediate updates by design. Decided 2026-07-04.
   physics loop applies. Toggling a rule visibly changes the flock.
 - **Lifecycle**: boid/wave spawn and despawn only — never position updates.
 - **Graph snapshots at a dial**: boid entities + neighbor triples through
-  `graph-ingest` at tunable cadence; flock membership = `graph-clustering`
-  (LPA) communities recolored live in the graph pane.
-- **Egress**: SemStreams `output/websocket`, at-most-once — slow clients drop
+  `graph-ingest` at tunable cadence; flock membership = connected groups of
+  applied `flock.neighbor.of` links, computed in SemBoids (ADR-002) and
+  recolored live in the graph pane.
+- **Egress**: SemEngine `output/websocket`, at-most-once — slow clients drop
   frames, never backpressure physics.
 
 ## Spec-driven development (OpenSpec)
@@ -78,27 +79,28 @@ task dev              # backend + vite dev (ui on :5173)
 Hooks and MCP registrations call `scripts/ateam`, which runs the main checkout's
 pinned `.tools/bin/ateam` (shared by every worktree) and falls back to `PATH`.
 
-## Semstreams Relationship (CRITICAL)
+## SemEngine Relationship (CRITICAL)
 
-SemBoids imports SemStreams as a library — never reimplement substrate. If a
-rule-engine, lifecycle, or graph primitive is missing, file a SemStreams issue;
+SemBoids imports SemEngine as a library — never reimplement substrate. If a
+rule-engine, lifecycle, or graph primitive is missing, file a SemEngine issue;
 don't carve an app-side parallel path.
 
-| Need | Use (from semstreams) |
+| Need | Use (from semengine) |
 |---|---|
 | NATS connection | `natsclient` |
-| Component wiring | `component.Registry`, `componentregistry.Register` |
+| Component wiring | `component.Registry` (SemBoids' `componentregistry.RegisterWithControls` registers into it) |
 | Graph entities | `graph` (Graphable payloads → `ENTITY_STATES` via graph-ingest) |
+| Graph reads | `pkg/graphview` (graph pane stream, flock communities) |
 | Typed graph mutations | `pkg/projection` (`MutationClient`: reconcile/fenced delete; contracts declare intent) |
 | Rules | `processor/rule` (JSON rules, zone transitions) |
 | Spawn/despawn | `pkg/lifecycle` (Participant + Manager) |
 | Browser egress | `output/websocket` |
 | Profiling | `service.MaybeStartPProf` (:6060 when debug) |
 | Metrics | `metric` (Prometheus, :9090) |
-| Errors/retry | `pkg/errs`, `pkg/retry` |
+| Errors | `pkg/errs` |
 
 Graph writes go through the typed `pkg/projection.MutationClient` (never raw
-`graph.mutation.*` subjects — beta.160 closed the wire) — `graph-ingest` is the
+`graph.mutation.*` subjects) — `graph-ingest` is the
 sole writer to `ENTITY_STATES`. Bulk snapshots stay on the ENTITY stream lane.
 Rules pass references, never bulky payloads.
 
@@ -140,8 +142,8 @@ Rules pass references, never bulky payloads.
 
 ## Related Repos
 
-- `semstreams` — the substrate framework (this repo's only Go dependency of
-  note); canonical NATS dev setup, revive.toml, Taskfile shape.
+- `semengine` — the substrate framework (this repo's only Go dependency of
+  note); file substrate gaps there.
 - `semspec` — UI graph-pane origin (`SigmaCanvas.svelte` quad).
 - `semdragon` — SSE service + runes `worldStore` live-sim store pattern.
 - `semteams` — `colors.css` three-layer theme and `ateam` multi-agent harness pattern.

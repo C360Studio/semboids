@@ -6,7 +6,7 @@ non-trivial change is proposed as a delta against them before code. The CLI and
 Claude Code skills are installed (`/opsx:new`, `/opsx:continue`, `/opsx:apply`,
 `/opsx:archive`; `openspec list`, `openspec validate`).
 
-The format converges with the rest of the `sem*` family (semstreams, semspec,
+The format converges with the rest of the `sem*` family (semengine, semspec,
 semteams) so a change authored in one repo reads the same in the next.
 
 ## Layout

@@ -49,7 +49,7 @@
         <p class="lede">
           A classic <strong>Reynolds boids</strong> flock — three local steering
           rules (separation, cohesion, alignment) producing emergent flocking —
-          running live as a load generator on the <strong>SemStreams</strong>
+          running live as a load generator on the <strong>SemEngine</strong>
           substrate.
         </p>
 
@@ -62,7 +62,7 @@
           </dd>
           <dt>Substrate graph <span class="side">right</span></dt>
           <dd>
-            The same boids as entities in SemStreams' graph, drawn at their real
+            The same boids as entities in SemEngine's graph, drawn at their real
             positions. Node colors are flocks: boids linked to each other through
             the neighbor relationships the graph has applied, three or more to a
             flock. Lone boids and pairs stay gray.
@@ -83,7 +83,7 @@
           <dt><span class="dot predator"></span>Predator / Food / Wind</dt>
           <dd>
             Toggle the zone-steering rules in real time — boids flee predators,
-            pool at food, and drift on wind. Each is a SemStreams rule flipped
+            pool at food, and drift on wind. Each is a SemEngine rule flipped
             live; watch the flock react.
           </dd>
           <dt>dial <span class="side">graph pane</span></dt>

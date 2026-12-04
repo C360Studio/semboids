@@ -1,5 +1,7 @@
 # Churn Campaign — lifecycle spawn/cull ceiling (beta.142)
 
+> **Substrate: measured on SemStreams `v1.0.0-beta.142`, with follow-up notes on `beta.143`.** Historical: SemBoids now runs on SemEngine ([ADR-002](../adr/002-semengine-substrate.md)), and these numbers are not comparable as like for like with SemEngine measurements ([migration records](../migration/README.md)).
+
 Captured 2026-07-06 for `add-lifecycle-population` (task 7.3). This is the
 *second* load axis: where the snapshot dial rewrites the same entities
 (update churn — ceiling in `melt-campaign-2026-07-05.md`), lifecycle spawn/cull

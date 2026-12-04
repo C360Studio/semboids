@@ -12,7 +12,7 @@ mutations. Per-tick substrate interaction is limited to: one aggregated
 frame handed to the egress capability, plus zone transition events published
 only on containment edges (never steady-state). Zone containment checks and
 steering-modifier application SHALL be in-process operations on in-memory
-state. `internal/flock` SHALL NOT import SemStreams packages.
+state. `internal/flock` SHALL NOT import SemEngine packages.
 
 #### Scenario: Tick has no per-boid substrate traffic
 - **GIVEN** a running simulation of N boids with zones configured

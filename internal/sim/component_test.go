@@ -92,7 +92,7 @@ func TestComponentPublishesOneFramePerTick(t *testing.T) {
 	}
 }
 
-// spec: flock-egress / Sim runs as a SemStreams Input component
+// spec: flock-egress / Sim runs as a SemEngine Input component
 func TestComponentStopsCleanlyOnContextCancel(t *testing.T) {
 	comp, frames := newTestComponent(t, 10, 200)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -134,7 +134,7 @@ func TestComponentStopsCleanlyOnContextCancel(t *testing.T) {
 	}
 }
 
-// spec: flock-egress / Sim runs as a SemStreams Input component
+// spec: flock-egress / Sim runs as a SemEngine Input component
 func TestComponentStopIsIdempotent(t *testing.T) {
 	comp, _ := newTestComponent(t, 5, 200)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -154,7 +154,7 @@ func TestComponentStopIsIdempotent(t *testing.T) {
 	}
 }
 
-// spec: flock-egress / Sim runs as a SemStreams Input component
+// spec: flock-egress / Sim runs as a SemEngine Input component
 func TestComponentRejectsDoubleStart(t *testing.T) {
 	comp, _ := newTestComponent(t, 5, 200)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -255,7 +255,7 @@ func TestComponentRejectsInvalidZones(t *testing.T) {
 	}
 }
 
-// spec: flock-egress / Sim runs as a SemStreams Input component
+// spec: flock-egress / Sim runs as a SemEngine Input component
 func TestComponentDefaults(t *testing.T) {
 	disc, err := NewComponent(json.RawMessage(`{}`), component.Dependencies{})
 	if err != nil {

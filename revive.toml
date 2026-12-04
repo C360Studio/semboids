@@ -1,5 +1,5 @@
 # SemBoids Revive Configuration
-# Copied from semstreams so lint gates stay identical across the sem* family.
+# Shared with the sem* family so lint gates stay identical across it.
 
 ignoreGeneratedHeader = false
 severity = "warning"

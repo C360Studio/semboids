@@ -1,5 +1,7 @@
 # beta.146 → beta.149 migration: index write-amp collapses ~14×
 
+> **Substrate: measured on SemStreams `v1.0.0-beta.146` through `beta.149`, with follow-up notes through `beta.152`.** Historical: SemBoids now runs on SemEngine ([ADR-002](../adr/002-semengine-substrate.md)), and these numbers are not comparable as like for like with SemEngine measurements ([migration records](../migration/README.md)).
+
 **Date:** 2026-07-18
 **Change:** `openspec/changes/migrate-semstreams-beta149`
 **Question:** does the pre-v1 canonical-contract wave (147 breaking + 148 + 149)

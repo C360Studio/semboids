@@ -2,10 +2,10 @@ package boidgraph
 
 import "github.com/c360studio/semengine/vocabulary"
 
-// SemStreams' v1 first-party authoring policy (ADR-036) requires any predicate
+// The substrate's first-party authoring policy requires any predicate
 // that appears on a *declaration surface* — a lifecycle workflow's
 // PhasePredicate, a `lifecycle:"phase,predicate=…"` struct tag, a rule
-// condition, or (since beta.160) a projection contract's predicate group — to
+// condition, or a projection contract's predicate group — to
 // be declared in the vocabulary registry before it can be used
 // (`vocabulary.RequireDeclaredPredicate`). Runtime graph persistence (our
 // snapshot triples through graph-ingest) uses the syntax-only final-candidate

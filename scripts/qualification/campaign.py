@@ -10,7 +10,7 @@ import load
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--baseline-binary', type=Path, required=True)
 p.add_argument('--baseline-source', type=Path, required=True)
-p.add_argument('--baseline-substrate', choices=sorted(load.MODULES), default='semstreams')
+p.add_argument('--baseline-substrate', choices=sorted(load.MODULES), default='semengine')
 p.add_argument('--target-binary', type=Path, required=True)
 p.add_argument('--target-source', type=Path, required=True)
 p.add_argument('--target-substrate', choices=sorted(load.MODULES), default='semengine')
@@ -23,7 +23,7 @@ arms = {'baseline': (a.baseline_binary, a.baseline_source, a.baseline_substrate)
 runs = [(f'{label}-{profile}-{ordinal}', label, profile, hz, churn, ['--activate-after-readiness'], '45')
         for profile, hz, churn in [('stable', '30', '0'), ('churn', '1', '1')]
         for label, ordinal in [('baseline', 1), ('target', 1), ('baseline', 2), ('target', 2)]]
-# Cold starts: graph 30Hz from process start, no readiness admission (PR #12 startup item, SemStreams #1447).
+# Cold starts: graph 30Hz from process start, no readiness admission (PR #12 startup item).
 runs += [(f'{label}-coldstart-{n}', label, 'stable', '30', '0', [], '30')
          for n in range(1, a.cold_starts + 1) for label in ('baseline', 'target')]
 for name, label, profile, hz, churn, extra, window in runs:

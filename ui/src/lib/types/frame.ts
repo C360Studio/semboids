@@ -8,8 +8,9 @@
  * Legacy frames (pre zone-steering) carry 5-element tuples and no zones —
  * both shapes parse.
  *
- * On the browser socket, the semstreams websocket-output wraps each frame in
- * a client envelope: {"type":"data","id":...,"timestamp":...,"payload":<frame>}.
+ * On the browser socket, the SemEngine websocket-output wraps each frame in
+ * a client envelope, {"type":"data","payload":<frame>,...}; only `type` and
+ * `payload` are read, and `id` may be absent.
  * parseFrame accepts both shapes.
  */
 

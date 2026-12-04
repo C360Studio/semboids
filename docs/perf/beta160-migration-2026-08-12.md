@@ -1,5 +1,7 @@
 # beta.160 migration — ingest re-baseline (2026-08-12)
 
+> **Substrate: measured on SemStreams `v1.0.0-beta.158` through `beta.160`.** Historical: SemBoids now runs on SemEngine ([ADR-002](../adr/002-semengine-substrate.md)), and these numbers are not comparable as like for like with SemEngine measurements ([migration records](../migration/README.md)).
+
 Re-baseline of the graph-ingest ceiling across the beta.158 → beta.160
 migration (`migrate-semstreams-beta160`), per the change's task 6.1. The
 migration also absorbed beta.159, so deltas here bundle both tags' effects.

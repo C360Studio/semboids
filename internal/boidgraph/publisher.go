@@ -30,7 +30,7 @@ type Snapshot struct {
 
 // StreamPublisher is the JetStream slice of the NATS client the publisher
 // needs: one snapshot's boid entities are published as a single async batch
-// (gh#470, semstreams beta.138) — pipelined past the per-ack RTT ceiling and
+// — pipelined past the per-ack RTT ceiling and
 // joined on all acks before returning, so per-subject order is preserved.
 type StreamPublisher interface {
 	PublishBatchToStream(ctx context.Context, subject string, msgs [][]byte) error
@@ -40,10 +40,9 @@ type StreamPublisher interface {
 // boid's non-empty→empty neighbor transition. The stream-upsert path
 // (MergeEntity/MergeTriples) is add/merge-only and cannot express now-zero: an
 // arrival carrying no flock.neighbor.of triple leaves the resident edges in
-// place (correct multi-writer merge; re-verified against beta.160 source —
-// the fact-projection lane validates but still merges). A Reconcile with an
-// empty desired set over the neighbor group is the beta.160 typed replacement
-// for the removed graph.mutation.triple.remove (semstreams#578, resolved).
+// place (correct multi-writer merge; the fact-projection lane validates but
+// still merges). A Reconcile with an empty desired set over the neighbor group
+// is the typed replacement for the removed graph.mutation.triple.remove.
 // The client exact-reads internally and never retries for the caller.
 type NeighborReconciler interface {
 	Reconcile(ctx context.Context, request projection.ReconcileMutation) (projection.MutationReceipt, error)

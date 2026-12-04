@@ -36,9 +36,9 @@ import (
 //     multi-writer behavior). If this half ever flips, the transition tracker
 //     can retire; the final assertion fails loudly to re-open that decision.
 //  2. "Emptying a neighbor set clears the edges": the typed entity.reconcile
-//     with an empty desired set over the neighbor group — beta.160's
-//     replacement for the removed graph.mutation.triple.remove, and the
-//     resolution of C360Studio/semstreams#578 — DOES clear both, end to end.
+//     with an empty desired set over the neighbor group — the typed
+//     replacement for the removed graph.mutation.triple.remove — DOES clear
+//     both, end to end.
 //     A repeat reconcile of the already-empty group writes no new revision
 //     ("Clearing an already-empty set costs nothing").
 //

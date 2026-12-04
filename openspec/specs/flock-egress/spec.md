@@ -23,8 +23,8 @@ modifier kind (0 none, 1 flee, 2 attract, 3 wind).
 - **THEN** that boid's tuple carries `m = 1` and reverts to `m = 0` after
   the modifier ends
 
-### Requirement: Sim runs as a SemStreams Input component
-The physics engine SHALL be owned by a SemStreams Input component registered
+### Requirement: Sim runs as a SemEngine Input component
+The physics engine SHALL be owned by a SemEngine Input component registered
 in the component registry and wired via flow config, so ServiceManager governs
 its lifecycle; context cancellation SHALL stop the tick loop cleanly.
 

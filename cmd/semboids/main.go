@@ -1,4 +1,4 @@
-// Command semboids hosts the flock simulation on the SemStreams substrate:
+// Command semboids hosts the flock simulation on the SemEngine substrate:
 // the sim input component ticks the physics engine and publishes frames;
 // the websocket output streams them to the browser. Mirrors the downstream
 // host shape in the sibling semdragons repo.

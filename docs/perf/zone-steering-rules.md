@@ -1,5 +1,7 @@
 # Rule Engine Under Zone Steering — 200 boids @ 30Hz
 
+> **Substrate: measured on SemStreams `v1.0.0-beta.133`.** Historical: SemBoids now runs on SemEngine ([ADR-002](../adr/002-semengine-substrate.md)), and these numbers are not comparable as like for like with SemEngine measurements ([migration records](../migration/README.md)).
+
 Captured 2026-07-04 during `add-zone-steering` verification (task 6.2), after
 ~8 minutes of live running with three zones and six rules. Companion to
 [baseline-200boids-30hz.md](baseline-200boids-30hz.md).

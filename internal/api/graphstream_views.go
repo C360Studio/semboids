@@ -29,7 +29,7 @@ const (
 // graphViews owns the shared read-side subscription behind GET
 // /boids/graph/stream. One View for the whole process replaces the
 // pre-change shape of a WatchAll consumer per connected SSE client
-// (semstreams#579 / ADR-081).
+// (the substrate's shared graph view, pkg/graphview).
 //
 // Ownership is explicit and injected — ADR-081 specifies no process-global
 // registry — and the views must outlive any single connection, which is what

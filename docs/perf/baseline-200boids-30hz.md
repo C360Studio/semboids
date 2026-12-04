@@ -1,5 +1,7 @@
 # Baseline CPU Profile — 200 boids @ 30Hz
 
+> **Substrate: measured on SemStreams `v1.0.0-beta.133`.** Historical: SemBoids now runs on SemEngine ([ADR-002](../adr/002-semengine-substrate.md)), and these numbers are not comparable as like for like with SemEngine measurements ([migration records](../migration/README.md)).
+
 Captured 2026-07-04 during `add-flock-core` verification (task 5.2), as the
 comparison point for future load-dial profiling (graph-ingest cadence cranked
 toward tick rate).

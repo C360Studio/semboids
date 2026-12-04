@@ -1,5 +1,7 @@
 # Melt Campaign — graph-ingest saturation (beta.138)
 
+> **Substrate: measured on SemStreams `v1.0.0-beta.138`, with follow-up notes on `beta.142`.** Historical: SemBoids now runs on SemEngine ([ADR-002](../adr/002-semengine-substrate.md)), and these numbers are not comparable as like for like with SemEngine measurements ([migration records](../migration/README.md)).
+
 Captured 2026-07-05 for `load-dial` (tasks 6.1–6.2). The instrument ceiling
 (serial synchronous publish, ~21.6 snapshots/s — see
 `graph-dial-first-look.md`) was removed by the async batch publisher

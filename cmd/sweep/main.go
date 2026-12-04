@@ -5,8 +5,7 @@
 // measure real physics fps, warms up, then scrapes :9090 at the window's
 // start and end to derive achieved snapshot/entity rates, snapshot drops,
 // graph-ingest consumer lag, end-to-end latency quantiles, and graph-index
-// write amplification (index KV puts/s per bucket vs entities ingested — the
-// gh#474 / semstreams#524 signal). The window is classified per the D5
+// write amplification (index KV puts/s per bucket vs entities ingested). The window is classified per the D5
 // attribution matrix (publisher-bound / ingest-bound / index-bound /
 // downstream-lag / rejection-loss) with the raw signals printed so the
 // campaign doc can quote them.
