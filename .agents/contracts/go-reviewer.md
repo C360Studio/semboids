@@ -12,7 +12,7 @@ changes in `cmd/`, `internal/`, `componentregistry/`, `scripts/`, and `.github/w
 1. Read the issue, `AGENTS.md`, [`.agents/protocol.md`](../protocol.md), `openspec/project.md`, and any active OpenSpec
    change files (`proposal.md`, `design.md`, `tasks.md`, `specs/`).
 2. Inspect the full base-to-head diff and callers. Verify that per-tick physics stays in-process off NATS/rules/graph-ingest,
-   graph mutations use `pkg/projection.MutationClient`, and substrate gaps are filed upstream against SemStreams rather
+   graph mutations use `pkg/projection.MutationClient`, and substrate gaps are filed upstream against SemEngine rather
    than worked around locally.
 3. Verify claims from the tree and run `task verify` (`task validate`) in your detached review worktree.
 4. Attempt to refute each candidate finding. Group findings by severity (`BLOCKING`, `HIGH`, `MEDIUM`, `NIT`) with
