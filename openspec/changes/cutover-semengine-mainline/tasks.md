@@ -11,9 +11,12 @@
   Consequences). Premises: engine tag and peeled commit from `go.mod` and the qualification report
   (`docs/migration/semengine-port/qualification/README.md`); behavior changes from the archived changes
   `2026-12-03-port-flock-communities`, `2026-12-03-add-cull-fence` and the egress spec (`openspec/specs/flock-egress`);
-  waivers from #30 comments 7392580342 (#836, #867) and 7392597411 (#871); the storage break from epic #16's port rules.
-  Check: every SHA, tag and issue number in the ADR is read back from its source (`go list -m`, `git cat-file`,
-  `gh issue view`), and `git diff --name-only origin/main` lists only `docs/adr/` and this change's folder.
+  waivers linked to #30 comments 7392580342 (#836, #867) and 7392597411 (#871); the storage break from epic #16's
+  port rules; `9c74e9f` named as the commit to check out to re-run the SemStreams baseline (premise:
+  `scripts/qualification/load.py:24` and `campaign.py:13` at `9c74e9f` accept `semstreams`).
+  Check: every SHA, tag, issue number and link in the ADR is read back from its source (`go list -m`,
+  `git cat-file`, `gh issue view`, `gh api`), and `git diff --name-only origin/main` lists only `docs/adr/` and
+  this change's folder.
 - [ ] 2.2 The #31 pull request: every required check green with no open `class:flake` issue, `implemented-by:`
   recorded, review as the gate requires for its diff. It merges with this change open.
 
@@ -25,12 +28,21 @@
 - [ ] 3.2 `README.md`, `openspec/project.md`, `openspec/README.md`, runbook and tutorial pages under `docs/`,
   comments and user-visible text brought to SemEngine.
 - [ ] 3.3 Perf: every baseline under `docs/perf/` labeled with the substrate it was measured on; metric names in
-  `cmd/sweep` and `scripts/qualification` updated where stale. Check: `task verify` green.
-- [ ] 3.4 `docs/migration/` index page naming which reports are historical.
-- [ ] 3.5 Each SemStreams issue SemBoids filed closed or re-homed, listed with its link in the #32 PR body.
-- [ ] 3.6 Final search: `git grep -il semstreams` at the #32 head; every hit outside the proposal's allowed locations
-  removed or listed in the #32 PR body with file and reason, and accepted by the approving reviewer.
-- [ ] 3.7 The #32 PR body says `Closes #32` and `Closes #16`; its tasks beyond 3.1–3.6 are appended here.
+  `cmd/sweep` updated where stale. Check: `task verify` green.
+- [ ] 3.4 Strip SemStreams baseline support from `scripts/qualification` (owner ruling on #32, comment 7412776306):
+  `campaign.py`'s `--baseline-substrate` default `semstreams` (`:13`), `load.py`'s `MODULES` key (`:24`), the
+  SemStreams cases in `test_review_guards.py` (`:86-143`), and every other live reference. Check: the harness's
+  Python tests pass (`python3 -m unittest discover -s scripts/qualification -p 'test_*.py'`), and
+  `git grep -in semstreams scripts/qualification` returns nothing.
+- [ ] 3.5 `docs/migration/` index page naming which reports are historical and `9c74e9f` as the baseline re-run
+  commit.
+- [ ] 3.6 Each SemStreams issue SemBoids filed closed or re-homed, listed with its link in the #32 PR body.
+- [ ] 3.7 Stale canonical specs (`flock-egress`, `flock-physics`, `graph-snapshots`) reworded as the proposal's
+  spec decision rules.
+- [ ] 3.8 Final search: `git grep -in semstreams` at the #32 head, judged match by match; each surviving match is a
+  historical migration record or an archived OpenSpec change, and the #32 PR body lists every surviving match
+  outside `docs/migration/` and `openspec/changes/archive/` with the content that makes it historical.
+- [ ] 3.9 The #32 PR body says `Closes #32` and `Closes #16`; its tasks beyond 3.1–3.8 are appended here.
 
 ## 4. Close
 
