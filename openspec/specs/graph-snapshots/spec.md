@@ -35,7 +35,7 @@ ENTITY stream consumed by graph-ingest. The entity ID SHALL be the canonical
 accepts the mutation rather than rejecting it.
 
 Within a snapshot, per-boid publishes SHALL be dispatched as one async
-batch (semstreams `PublishBatchToStream`, gh#470) — pipelined past the
+batch (SemEngine `natsclient` `PublishBatchToStream`) — pipelined past the
 per-ack RTT ceiling and joined on every ack before the snapshot completes.
 Snapshots SHALL be consumed strictly one at a time: every publish for
 snapshot N is acknowledged before snapshot N+1 begins, so no entity's
