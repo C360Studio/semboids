@@ -19,8 +19,10 @@
   Done: tag peeled to `4c91ebf8…` by `git ls-remote`; `go.mod` at `9c74e9f` and HEAD pins `v0.1.0-alpha.11`;
   `f0d9ce7`, `84eb826`, `caba006`, `9c74e9f` full SHAs from `git log`, PR #47 and #55 merge commits from `gh pr
   view`; 18 GitHub links resolved by `gh api`; `GOWORK=off go list -deps ./...` lists 0 `semstreams` packages.
-- [ ] 2.2 The #31 pull request: every required check green with no open `class:flake` issue, `implemented-by:`
+- [x] 2.2 The #31 pull request: every required check green with no open `class:flake` issue, `implemented-by:`
   recorded, review as the gate requires for its diff. It merges with this change open.
+  Done: PR #56 merged as `5a421eb` with `implemented-by:` in its body and this change open; the push run at that
+  commit concluded `success` (judge ruling on #32, comment 7413159485); `gh issue list --label class:flake` is empty.
 
 ## 3. Post-cutover sweep (#32 pull request; scope per the proposal's sweep decision)
 
@@ -53,12 +55,18 @@
 - [x] 3.6 Each SemStreams issue SemBoids filed closed or re-homed, listed with its link in the #32 PR body.
   Done: the three still open (semstreams#465, #498, #1447) closed with reasons; listed in the PR body and
   `docs/migration/README.md`.
-- [ ] 3.7 In the #32 PR, open a separate design-track change for the wording in `flock-egress`, `flock-physics`
+- [x] 3.7 In the #32 PR, open a separate design-track change for the wording in `flock-egress`, `flock-physics`
   and `graph-snapshots`. Obtain its proposal and design approval before applying the deltas, and archive it in #32.
-- [ ] 3.8 Final search: `git grep -in semstreams` at the #32 head, judged match by match; each surviving match is a
+  Done: `reword-specs-for-semengine`, judged at `sha256:663b798f5987` (PR #57 comment 7413485684, recorded in
+  `dad7f2d`); deltas and the four test citations applied in `9177aaa`; archived with this change.
+- [x] 3.8 Final search: `git grep -in semstreams` at the #32 head, judged match by match; each surviving match is a
   historical migration record or an archived OpenSpec change, and the #32 PR body lists every surviving match
   outside `docs/migration/` and `openspec/changes/archive/` with the content that makes it historical.
-- [ ] 3.9 The #32 PR body says `Closes #32` and `Closes #16`; its tasks beyond 3.1–3.8 are appended here.
+  Done: survivors outside those two homes and the two open changes (archived in this PR) are ADR-001 (7; the
+  judge ruled them historical on content, PR #57 comment 7413485684), ADR-002 (14), the eight labeled
+  `docs/perf/` reports (45) and `migration-qualification` (10); each listed per match in the PR body.
+- [x] 3.9 The #32 PR body says `Closes #32` and `Closes #16`; its tasks beyond 3.1–3.8 are appended here.
+  Done: the PR body carries both lines; no tasks beyond 3.1–3.8.
 
 ## 4. Close
 
