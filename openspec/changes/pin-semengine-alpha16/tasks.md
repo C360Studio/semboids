@@ -36,11 +36,21 @@
 
 ## 4. Verify
 
-- [ ] 4.1 `task verify` is green (Go, UI, Governance lanes).
-- [ ] 4.2 `task dev` boots the shipped `configs/flock.json` on a fresh `task dev:nats:start` broker. The flock
+- [x] 4.1 `task verify` is green (Go, UI, Governance lanes).
+  Done: at `64d5dd9`, "validate: all Repository CI lanes passed (Go, UI, Governance)" (after `npm --prefix ui ci`).
+- [x] 4.2 `task dev` boots the shipped `configs/flock.json` on a fresh `task dev:nats:start` broker. The flock
   renders, the graph pane shows boids with community colors, and the logs show graph-ingest and graph-index
   started with no refusal. Record what was observed in the PR.
-- [ ] 4.3 The PR body carries `implemented-by:` and offers workload re-qualification as an owner follow-up.
+  Done: at `64d5dd9`, on a throwaway fresh `nats:2.12-alpine -js` container on :4223 instead of the
+  `semboids-nats` dev broker, which was left untouched (`SEMBOIDS_NATS_URLS`, the binary from `go build ./cmd/semboids`
+  with `--config configs/flock.json --debug`, and `npm run dev`). Composition validated with 0 errors and 8
+  `optional_index_unwatched` warnings (semengine#886). All 5 components started. The log had no ERROR. All 5
+  sub-statuses on `/components/health` were healthy, at a tick rate of 30.0 Hz. Graph-ingest and graph-index
+  bootstrap were complete, with staleness at 0.012 s and 0.504 s while readiness read `building`. That is the
+  #871 shape the gauge replaces. The browser at :5173 showed 200 boids flocking and the graph pane colored by
+  community.
+- [x] 4.3 The PR body carries `implemented-by:` and offers workload re-qualification as an owner follow-up.
+  Done: PR #61 body.
 
 ## 5. Close
 
