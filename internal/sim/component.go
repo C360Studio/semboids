@@ -471,7 +471,7 @@ func (c *Component) Health() component.HealthStatus {
 	defer c.mu.RUnlock()
 
 	now := time.Now()
-	healthy, status := false, "stopped"
+	healthy, status := false, component.HealthStopped
 	uptime := time.Duration(0)
 	if c.started {
 		healthy, status = c.meter.health(now, c.config.TickHz)
