@@ -1,8 +1,8 @@
 # Migration records
 
 Everything under `docs/migration/` is a **historical record**. SemBoids runs on SemEngine
-`v0.1.0-alpha.11` ([ADR-002](../adr/002-semengine-substrate.md)); these pages record how it got there and are not
-current guidance. Commands, pins and metric names inside them are true of the commit each page names, not of `main`.
+`v0.1.0-alpha.16`, qualified on `v0.1.0-alpha.11` ([ADR-002](../adr/002-semengine-substrate.md)); these pages record
+how it got there and are not current guidance. Commands, pins and metric names inside them are true of the commit each page names, not of `main`.
 
 | Record | What it records | State |
 | --- | --- | --- |

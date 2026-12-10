@@ -4,24 +4,35 @@
 
 ## 2. Engine bump and adaptations (one commit; none builds or boots alone)
 
-- [ ] 2.1 `go get github.com/c360studio/semengine@v0.1.0-alpha.16` and `go mod tidy`. Premise: `go.mod:6` pins
+- [x] 2.1 `go get github.com/c360studio/semengine@v0.1.0-alpha.16` and `go mod tidy`. Premise: `go.mod:6` pins
   alpha.11. Check: `go list -m github.com/c360studio/semengine` prints alpha.16; a second `go mod tidy` leaves
   `git diff --exit-code go.mod go.sum` clean.
-- [ ] 2.2 D2: `tickMeter.health` returns `component.HealthState` with `HealthRunning`/`HealthDegraded`, and
+  Done: `f2a53cc`; `go list -m` prints `v0.1.0-alpha.16`; the post-commit `go mod tidy` left go.mod/go.sum clean.
+- [x] 2.2 D2: `tickMeter.health` returns `component.HealthState` with `HealthRunning`/`HealthDegraded`, and
   `Health()` starts from `HealthStopped`. Premise: `internal/sim/tickrate.go:87-100`, `component.go:473,484`.
   Check: `go build ./...`. The existing word tests (`tickrate_test.go:83,107,140`) pass unchanged. `task
   mutate:check` (or `go test -overlay`) on a swapped `HealthDegraded`→`HealthRunning` is reported as detection.
-- [ ] 2.3 D1: delete `ports.outputs` from `graph-ingest` and `graph-index` in `configs/flock.json`, keeping the
+  Done: `f2a53cc`; build and the word tests pass. `ateam mutate` on `TestTickMeterRateAndHealth`: 3/3
+  `detection` (stale-window `HealthDegraded`→`HealthRunning` at `tickrate_test.go:141`, rate branch at `:108`,
+  `HealthRunning`→`HealthDegraded` at `:84`); `tickrate.go` SHA-256 unchanged after. The pre-start
+  `HealthStopped` word is a `survivor` (no test reads an unstarted `Health()`; its behaviour did not change).
+- [x] 2.3 D1: delete `ports.outputs` from `graph-ingest` and `graph-index` in `configs/flock.json`, keeping the
   inputs. Premise: `configs/flock.json:195-203,292-321`. Check: `TestShippedFlowConfigPassesTheStrictDecoders`
   fails before this edit, naming both refusals, and passes after.
-- [ ] 2.4 D1: drop the same `outputs` blocks from the 8 integration fixtures named in design Context. Check: `rg
+  Done: `f2a53cc`; before the edit it reported `graph-index` and `graph-ingest` `remove ports.outputs`; after, `ok`.
+- [x] 2.4 D1: drop the same `outputs` blocks from the 8 integration fixtures named in design Context. Check: `rg
   kv-write --glob '*.go'` is empty; `go test -race -tags=integration ./...` is green.
+  Done: `f2a53cc`; no `kv-write` in any `.go` file; vet (plain and integration) and race+integration green.
 
 ## 3. Current-pin docs (separate docs commit)
 
-- [ ] 3.1 D4: `README.md:53` and `docs/migration/README.md:4` name alpha.16 as the current pin, say the
+- [x] 3.1 D4: `README.md:53` and `docs/migration/README.md:4` name alpha.16 as the current pin, say the
   qualification ran on alpha.11, and link ADR-002. Check: `rg 'alpha\.11'` outside ADR-002, the qualification
   tree, `openspec/changes/archive/` and `cmd/sweep/main_test.go:129` returns nothing.
+  Done: the docs commit. Remaining hits are intended: the new "qualified on alpha.11" wording
+  (`README.md:55`, `docs/migration/README.md:4`), the historical qualification row (`docs/migration/README.md:11`)
+  and `scripts/qualification/test_review_guards.py:112,139`, a historical oracle for the retired qualification
+  tooling.
 
 ## 4. Verify
 

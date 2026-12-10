@@ -50,10 +50,11 @@ frame stream on :8081/ws.
 
 ## Status
 
-SemBoids runs on SemEngine `v0.1.0-alpha.11`
-([ADR-002](docs/adr/002-semengine-substrate.md)); the port was qualified as a
-whole workload before the cutover
-([report](docs/migration/semengine-port/qualification/README.md)). Running
+SemBoids runs on SemEngine `v0.1.0-alpha.16`
+([ADR-002](docs/adr/002-semengine-substrate.md)). The port was qualified as a
+whole workload on `v0.1.0-alpha.11` before the cutover
+([report](docs/migration/semengine-port/qualification/README.md)); the move to
+alpha.16 (#60) was not re-qualified. Running
 the SemEngine build needs a fresh dev broker once — see ADR-002.
 
 What the demo does today:
