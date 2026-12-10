@@ -53,7 +53,7 @@ func newMigrationGraph(t *testing.T, ctx context.Context) migrationGraph {
 		"inputs": []map[string]any{
 			{"name": "entity_stream", "config": map[string]any{"kind": "jetstream", "stream_name": "ENTITY", "subjects": []string{"entity.>"}}},
 			{"name": "graph_mutations", "required": true, "config": map[string]any{"kind": "nats-request", "subject": "graph.mutation.>", "interface": map[string]any{"type": "semengine.graph.mutation", "version": "v1"}}},
-		}, "outputs": []map[string]any{{"name": "entity_states", "config": map[string]any{"kind": "kv-write", "bucket": "ENTITY_STATES"}}},
+		},
 	}})
 	startComponent(t, ctx, registry, deps, "index", "graph-index", map[string]any{})
 	mutations, err := projection.NewMutationClient(projection.MutationClientConfig{NATS: nc, Contracts: []projection.Contract{boidgraph.NeighborContract()}})

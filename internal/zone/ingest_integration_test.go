@@ -58,9 +58,6 @@ func TestZonesLandInEntityStates(t *testing.T) {
 				"inputs": [
 					{"name": "entity_stream", "config": {"kind": "jetstream", "stream_name": "ENTITY", "subjects": ["entity.>"]}},
 					{"name": "graph_mutations", "required": true, "config": {"kind": "nats-request", "subject": "graph.mutation.>", "interface": {"type": "semengine.graph.mutation", "version": "v1"}}}
-				],
-				"outputs": [
-					{"name": "entity_states", "config": {"kind": "kv-write", "bucket": "ENTITY_STATES"}}
 				]
 			}
 		}`),

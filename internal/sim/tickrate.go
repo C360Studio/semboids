@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/c360studio/semengine/component"
 	"github.com/c360studio/semengine/metric"
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -84,7 +85,7 @@ func (m *tickMeter) frame() {
 
 // health judges the loop at now against tickHz: degraded when the last closed
 // window ran under 95% of target or no tick has landed for longer than W.
-func (m *tickMeter) health(now time.Time, tickHz float64) (healthy bool, status string) {
+func (m *tickMeter) health(now time.Time, tickHz float64) (healthy bool, status component.HealthState) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	ref := m.last
@@ -92,12 +93,12 @@ func (m *tickMeter) health(now time.Time, tickHz float64) (healthy bool, status 
 		ref = m.started
 	}
 	if !ref.IsZero() && now.Sub(ref) > m.window {
-		return false, "degraded"
+		return false, component.HealthDegraded
 	}
 	if m.hasRate && m.tickRate < healthyRateFraction*tickHz {
-		return false, "degraded"
+		return false, component.HealthDegraded
 	}
-	return true, "running"
+	return true, component.HealthRunning
 }
 
 // rates returns the last closed window's frame rate and the last tick time.

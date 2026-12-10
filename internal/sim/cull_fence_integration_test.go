@@ -282,7 +282,6 @@ func newFenceRig(t *testing.T, ctx context.Context, maxDeliver int, negativeCont
 					"subjects": []any{"entity.>"}, "ack_wait": fenceAckWait, "max_deliver": maxDeliver}},
 				{"name": "graph_mutations", "required": true, "config": map[string]any{"kind": "nats-request", "subject": "graph.mutation.>", "interface": map[string]any{"type": "semengine.graph.mutation", "version": "v1"}}},
 			},
-			"outputs": []map[string]any{{"name": "entity_states", "config": map[string]any{"kind": "kv-write", "bucket": "ENTITY_STATES"}}},
 		},
 	})
 	mutations, err := projection.NewMutationClient(projection.MutationClientConfig{NATS: nc, Contracts: []projection.Contract{boidgraph.NeighborContract()}})
@@ -860,7 +859,6 @@ func restartSpawnSchedule(spawnBeforeDelete bool) func(t *testing.T, _ int) stri
 					{"name": "entity_stream", "config": map[string]any{"kind": "jetstream", "stream_name": "ENTITY", "subjects": []any{"entity.>"}}},
 					{"name": "graph_mutations", "required": true, "config": map[string]any{"kind": "nats-request", "subject": "graph.mutation.>", "interface": map[string]any{"type": "semengine.graph.mutation", "version": "v1"}}},
 				},
-				"outputs": []map[string]any{{"name": "entity_states", "config": map[string]any{"kind": "kv-write", "bucket": "ENTITY_STATES"}}},
 			},
 		})
 		mutations, err := projection.NewMutationClient(projection.MutationClientConfig{NATS: nc, Contracts: []projection.Contract{boidgraph.NeighborContract()}})
