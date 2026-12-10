@@ -1,6 +1,7 @@
 # Proposal: Pin SemEngine v0.1.0-alpha.16
 
 Approved-by:
+Judged-by: codex (gpt-6.2-astra, high) sha256:3e5ce8d2d3a3
 
 ## Decisions you are making by approving
 
