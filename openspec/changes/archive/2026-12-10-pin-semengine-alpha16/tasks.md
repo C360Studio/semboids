@@ -54,4 +54,5 @@
 
 ## 5. Close
 
-- [ ] 5.1 After the approving review record, archive this change in a document-only commit.
+- [x] 5.1 After the approving review record, archive this change in a document-only commit.
+  Done: after the APPROVE record by codex (gpt-6.2-astra, high) at `3d6f331`.
